@@ -676,6 +676,42 @@ async def trigger_deep_analysis(meeting_id: str, background_tasks: BackgroundTas
 
     def _run():
         try:
+            # --- Bundled diarization (spec §Auto-Flow Wiring) -------------------
+            # If the meeting has an associated audio file (recorded meeting),
+            # run pyannote diarization first and persist to speakers_json.
+            # Uploaded transcripts skip this and go straight to the hybrid pipeline.
+            folder_path = meeting.get("folder_path")
+            audio_file = None
+            if folder_path:
+                from pathlib import Path as _Path
+                folder = _Path(folder_path)
+                # Meetily writes `audio.mp4`; fall back to common alternatives.
+                for name in ("audio.mp4", "audio.wav", "audio.m4a", "audio.mp3"):
+                    candidate = folder / name
+                    if candidate.exists():
+                        audio_file = candidate
+                        break
+
+            if audio_file is not None:
+                try:
+                    from stt_engine import diarize_audio_file
+                    logger.info("Running diarization on %s for meeting %s", audio_file, meeting_id)
+                    utterances = diarize_audio_file(audio_file)
+                    # Collapse utterances → speakers_json shape expected by
+                    # GET /api/speakers/{id} and SpeakerMappingModal.
+                    speakers: dict[str, dict] = {}
+                    for u in utterances:
+                        label = u.get("speaker", "Unknown")
+                        bucket = speakers.setdefault(
+                            label, {"utterance_count": 0, "sample_texts": []}
+                        )
+                        bucket["utterance_count"] += 1
+                        if len(bucket["sample_texts"]) < 2 and u.get("text"):
+                            bucket["sample_texts"].append(u["text"])
+                    bb_database.update_speakers(meeting_id, speakers)
+                except Exception:
+                    logger.exception("Diarization failed for %s (continuing without speakers)", meeting_id)
+
             raw_transcript = meeting.get("raw_transcript") or ""
             if not raw_transcript:
                 # Fall back to the Meetily transcripts table.

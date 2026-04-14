@@ -9,6 +9,10 @@ import { toast } from 'sonner';
 import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
 import { SummaryPanel } from '@/components/MeetingDetails/SummaryPanel';
 import { ModelConfig } from '@/components/ModelSettingsModal';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { DeepAnalysisView } from '@/components/analysis/DeepAnalysisView';
+import { SpeakerMappingModal } from '@/components/speakers/SpeakerMappingModal';
+import { bbApi } from '@/lib/bb-api';
 
 // Custom hooks
 import { useMeetingData } from '@/hooks/meeting-details/useMeetingData';
@@ -57,6 +61,14 @@ export default function PageContent({
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [isRecording] = useState(false);
   const [summaryResponse] = useState<SummaryResponse | null>(null);
+  const [rightTab, setRightTab] = useState<'summary' | 'analysis'>('summary');
+  const [speakerModalOpen, setSpeakerModalOpen] = useState(false);
+  const [speakerModalShownForStatus, setSpeakerModalShownForStatus] = useState(false);
+
+  // Heuristic: Meetily stores a recording's audio under `folder_path`.
+  // Uploaded *transcripts* (no audio) have no folder_path, so we don't auto-run.
+  // Imported-audio flows do create a folder_path; we treat those like recordings.
+  const wasRecorded = Boolean(meeting?.folder_path);
 
   // Ref to store the modal open function from SummaryGeneratorButtonGroup
   const openModelSettingsRef = useRef<(() => void) | null>(null);
@@ -139,6 +151,37 @@ export default function PageContent({
     Analytics.trackPageView('meeting_details');
   }, []);
 
+  // Poll deep-analysis status; open Speaker Mapping modal once when diarization
+  // has written speakers_json with >1 speaker. Only relevant for recordings.
+  useEffect(() => {
+    if (!wasRecorded || !meeting?.id || speakerModalShownForStatus) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const poll = async () => {
+      try {
+        const res = await bbApi.getSpeakers(meeting.id);
+        const speakers = res?.speakers || {};
+        if (!cancelled && Object.keys(speakers).length > 1) {
+          setSpeakerModalShownForStatus(true);
+          setSpeakerModalOpen(true);
+          return;
+        }
+      } catch {
+        // speakers_json not ready yet — keep polling
+      }
+      if (!cancelled) {
+        timer = setTimeout(poll, 5000);
+      }
+    };
+
+    poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [wasRecorded, meeting?.id, speakerModalShownForStatus]);
+
   // Auto-generate summary when flag is set
   useEffect(() => {
     let cancelled = false;
@@ -192,6 +235,19 @@ export default function PageContent({
           meetingFolderPath={meeting.folder_path}
           onRefetchTranscripts={onRefetchTranscripts}
         />
+        <div className="flex flex-1 flex-col min-w-0">
+          <Tabs
+            value={rightTab}
+            onValueChange={(v) => setRightTab(v as 'summary' | 'analysis')}
+            className="flex flex-1 flex-col min-h-0"
+          >
+            <div className="px-4 pt-3">
+              <TabsList>
+                <TabsTrigger value="summary">Summary</TabsTrigger>
+                <TabsTrigger value="analysis">Deep Analysis</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="summary" className="flex-1 min-h-0 overflow-auto">
         <SummaryPanel
           meeting={meeting}
           meetingTitle={meetingData.meetingTitle}
@@ -227,7 +283,24 @@ export default function PageContent({
           isModelConfigLoading={false}
           onOpenModelSettings={handleRegisterModalOpen}
         />
+            </TabsContent>
+            <TabsContent value="analysis" className="flex-1 min-h-0 overflow-auto">
+              <DeepAnalysisView
+                meetingId={meeting.id}
+                autoStart={wasRecorded}
+              />
+            </TabsContent>
+          </Tabs>
+        </div>
       </div>
+      <SpeakerMappingModal
+        meetingId={meeting.id}
+        open={speakerModalOpen}
+        onOpenChange={setSpeakerModalOpen}
+        onApplied={async () => {
+          if (onRefetchTranscripts) await onRefetchTranscripts();
+        }}
+      />
     </motion.div>
   );
 }
