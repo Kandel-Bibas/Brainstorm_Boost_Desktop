@@ -23,7 +23,7 @@ YELL  := \033[1;33m
 RED   := \033[0;31m
 NC    := \033[0m
 
-.PHONY: help setup check-env check-rust venv deps models pnpm whisper dev dev-whisper dev-backend dev-frontend stop clean
+.PHONY: help setup check-env check-rust check-system venv deps models pnpm whisper dev dev-whisper dev-backend dev-frontend stop clean
 
 help:
 	@printf "$(BLUE)Brainstorm Boost Desktop$(NC)\n\n"
@@ -38,11 +38,38 @@ help:
 
 # ---------- setup ----------
 
-setup: check-env check-rust venv deps models pnpm whisper
+setup: check-env check-system check-rust venv deps models pnpm whisper
 	@printf "\n$(GREEN)✓ setup complete. Run: make dev$(NC)\n"
 
 check-env:
 	@bash scripts/check-env.sh
+
+check-system:
+	@if ! command -v ffmpeg >/dev/null 2>&1; then \
+	  printf "$(YELL)ffmpeg missing — required by torchcodec/sentence-transformers$(NC)\n"; \
+	  if command -v brew >/dev/null 2>&1; then \
+	    read -r -p "Install via 'brew install ffmpeg'? [Y/n] " a; \
+	    case "$$a" in [nN]*) printf "$(RED)aborting$(NC)\n"; exit 1 ;; esac; \
+	    brew install ffmpeg; \
+	  else \
+	    printf "$(RED)install ffmpeg manually (homebrew recommended)$(NC)\n"; exit 1; \
+	  fi; \
+	else \
+	  printf "$(GREEN)✓ ffmpeg$(NC)\n"; \
+	fi
+	@if [ "$$(uname)" = "Darwin" ]; then \
+	  xcpath=$$(xcode-select -p 2>/dev/null || true); \
+	  if [ ! -d "$$xcpath/Platforms/MacOSX.platform" ]; then \
+	    printf "$(YELL)⚠ Full Xcode is required (Command Line Tools alone won't build cidre/ScreenCaptureKit)$(NC)\n"; \
+	    printf "  1. Install Xcode from the App Store (~10GB)\n"; \
+	    printf "  2. sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer\n"; \
+	    printf "  3. sudo xcodebuild -license accept\n"; \
+	    read -r -p "Continue anyway? [y/N] " a; \
+	    case "$$a" in [yY]*) : ;; *) exit 1 ;; esac; \
+	  else \
+	    printf "$(GREEN)✓ Xcode at $$xcpath$(NC)\n"; \
+	  fi; \
+	fi
 
 check-rust:
 	@if ! command -v cargo >/dev/null 2>&1; then \
