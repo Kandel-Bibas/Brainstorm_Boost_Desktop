@@ -1,41 +1,28 @@
-import { useState, useEffect, useCallback } from 'react';
-import { invoke as invokeTauri } from '@tauri-apps/api/core';
-import { toast } from 'sonner';
-import Analytics from '@/lib/analytics';
+import { useCallback } from 'react';
+
+// NOTE: Summary template picker removed (per fork trimming).
+// We hard-code a single general template. The hook keeps the same shape so
+// callers continue to compile, but the picker UI has been removed.
+
+const DEFAULT_TEMPLATE_ID = 'standard_meeting';
+const DEFAULT_TEMPLATE_NAME = 'Standard Meeting';
+const DEFAULT_TEMPLATE_DESCRIPTION = 'General-purpose meeting summary template.';
 
 export function useTemplates() {
-  const [availableTemplates, setAvailableTemplates] = useState<Array<{
-    id: string;
-    name: string;
-    description: string;
-  }>>([]);
-  const [selectedTemplate, setSelectedTemplate] = useState<string>('standard_meeting');
+  // Expose a single-element list so any residual UI that filters on it renders
+  // nothing (we filter on length > 1 now) — but keep it available for logging.
+  const availableTemplates: Array<{ id: string; name: string; description: string }> = [
+    {
+      id: DEFAULT_TEMPLATE_ID,
+      name: DEFAULT_TEMPLATE_NAME,
+      description: DEFAULT_TEMPLATE_DESCRIPTION,
+    },
+  ];
 
-  // Fetch available templates on mount
-  useEffect(() => {
-    const fetchTemplates = async () => {
-      try {
-        const templates = await invokeTauri('api_list_templates') as Array<{
-          id: string;
-          name: string;
-          description: string;
-        }>;
-        console.log('Available templates:', templates);
-        setAvailableTemplates(templates);
-      } catch (error) {
-        console.error('Failed to fetch templates:', error);
-      }
-    };
-    fetchTemplates();
-  }, []);
+  const selectedTemplate = DEFAULT_TEMPLATE_ID;
 
-  // Handle template selection
-  const handleTemplateSelection = useCallback((templateId: string, templateName: string) => {
-    setSelectedTemplate(templateId);
-    toast.success('Template selected', {
-      description: `Using "${templateName}" template for summary generation`,
-    });
-    Analytics.trackFeatureUsed('template_selected');
+  const handleTemplateSelection = useCallback((_templateId: string, _templateName: string) => {
+    // no-op: template picker removed
   }, []);
 
   return {
