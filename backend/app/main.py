@@ -735,6 +735,18 @@ async def trigger_deep_analysis(meeting_id: str, background_tasks: BackgroundTas
     return {"meeting_id": meeting_id, "status": "running"}
 
 
+@app.get("/api/deep-analysis/{meeting_id}")
+async def get_deep_analysis(meeting_id: str):
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {
+        "meeting_id": meeting_id,
+        "output": meeting.get("deep_analysis_json"),
+        "status": meeting.get("analysis_status") or "pending",
+    }
+
+
 @app.get("/api/deep-analysis/{meeting_id}/status")
 async def deep_analysis_status(meeting_id: str):
     meeting = bb_database.get_meeting(meeting_id)
