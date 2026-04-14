@@ -23,7 +23,7 @@ YELL  := \033[1;33m
 RED   := \033[0;31m
 NC    := \033[0m
 
-.PHONY: help setup check-env venv deps models pnpm whisper dev dev-whisper dev-backend dev-frontend stop clean
+.PHONY: help setup check-env check-rust venv deps models pnpm whisper dev dev-whisper dev-backend dev-frontend stop clean
 
 help:
 	@printf "$(BLUE)Brainstorm Boost Desktop$(NC)\n\n"
@@ -38,11 +38,26 @@ help:
 
 # ---------- setup ----------
 
-setup: check-env venv deps models pnpm whisper
+setup: check-env check-rust venv deps models pnpm whisper
 	@printf "\n$(GREEN)✓ setup complete. Run: make dev$(NC)\n"
 
 check-env:
 	@bash scripts/check-env.sh
+
+check-rust:
+	@if ! command -v cargo >/dev/null 2>&1; then \
+	  if [ -f "$$HOME/.cargo/env" ]; then \
+	    printf "$(YELL)cargo not on PATH but ~/.cargo exists — run: source ~/.cargo/env$(NC)\n"; \
+	    exit 1; \
+	  fi; \
+	  printf "$(YELL)Rust not installed — Tauri requires it.$(NC)\n"; \
+	  read -r -p "Install rustup now? [Y/n] " ans; \
+	  case "$$ans" in [nN]*) printf "$(RED)aborting. Install manually: https://rustup.rs$(NC)\n"; exit 1 ;; esac; \
+	  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable; \
+	  printf "$(GREEN)✓ rustup installed. Run: source ~/.cargo/env && make dev$(NC)\n"; \
+	else \
+	  printf "$(GREEN)✓ cargo $$(cargo --version | awk '{print $$2}')$(NC)\n"; \
+	fi
 
 venv:
 	@if [ -z "$(PYTHON_BIN)" ]; then \
@@ -114,7 +129,15 @@ dev-backend:
 	cd $(BACKEND_DIR) && source venv/bin/activate && python app/main.py
 
 dev-frontend:
-	@cd $(FRONTEND_DIR) && pnpm run tauri:dev
+	@if ! command -v cargo >/dev/null 2>&1; then \
+	  if [ -f "$$HOME/.cargo/env" ]; then \
+	    source "$$HOME/.cargo/env"; \
+	  else \
+	    printf "$(RED)cargo not found. Run: make check-rust$(NC)\n"; exit 1; \
+	  fi; \
+	fi; \
+	export PATH="$$HOME/.cargo/bin:$$PATH"; \
+	cd $(FRONTEND_DIR) && pnpm run tauri:dev
 
 stop:
 	@printf "$(YELL)killing whisper + backend$(NC)\n"
