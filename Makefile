@@ -23,7 +23,7 @@ YELL  := \033[1;33m
 RED   := \033[0;31m
 NC    := \033[0m
 
-.PHONY: help setup check-env check-rust check-system venv deps models pnpm whisper dev dev-whisper dev-backend dev-frontend stop clean
+.PHONY: help setup check-env check-rust check-system venv deps models pnpm whisper llama-helper dev dev-whisper dev-backend dev-frontend stop clean
 
 help:
 	@printf "$(BLUE)Brainstorm Boost Desktop$(NC)\n\n"
@@ -38,7 +38,7 @@ help:
 
 # ---------- setup ----------
 
-setup: check-env check-system check-rust venv deps models pnpm whisper
+setup: check-env check-system check-rust venv deps models pnpm whisper llama-helper
 	@printf "\n$(GREEN)✓ setup complete. Run: make dev$(NC)\n"
 
 check-env:
@@ -121,6 +121,22 @@ models:
 pnpm:
 	@printf "$(BLUE)installing frontend deps$(NC)\n"
 	@cd $(FRONTEND_DIR) && pnpm install
+
+llama-helper:
+	@export PATH="$$HOME/.cargo/bin:$$PATH"; \
+	triple=$$(rustc -vV | awk '/host:/ {print $$2}'); \
+	dest="$(FRONTEND_DIR)/src-tauri/binaries/llama-helper-$$triple"; \
+	if [ -f "$$dest" ]; then \
+	  printf "$(GREEN)✓ llama-helper sidecar present$(NC)\n"; \
+	  exit 0; \
+	fi; \
+	feat=""; \
+	[ "$$(uname)" = "Darwin" ] && feat="--features metal"; \
+	printf "$(BLUE)building llama-helper sidecar %s$(NC)\n" "$$feat"; \
+	(cd llama-helper && cargo build $$feat) || exit 1; \
+	mkdir -p $(FRONTEND_DIR)/src-tauri/binaries; \
+	cp target/debug/llama-helper "$$dest"; \
+	printf "$(GREEN)✓ sidecar at %s$(NC)\n" "$$dest"
 
 whisper:
 	@if [ ! -d "$(BACKEND_DIR)/whisper.cpp/examples/server" ]; then \
