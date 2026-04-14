@@ -1,0 +1,114 @@
+# Brainstorm Boost Desktop — dev workflow
+# Entry points: `make setup` (one-time), `make dev` (run everything).
+
+SHELL := /usr/bin/env bash
+.ONESHELL:
+.DEFAULT_GOAL := help
+
+BACKEND_DIR     := backend
+FRONTEND_DIR    := frontend
+VENV            := $(BACKEND_DIR)/venv
+PY              := $(VENV)/bin/python
+PIP             := $(VENV)/bin/pip
+WHISPER_MODEL   ?= small
+WHISPER_PORT    ?= 8178
+BACKEND_PORT    ?= 5167
+SOURCE_MODELS   := /Users/bibas/Work/DS4D/brainstorm-boost/models
+
+GREEN := \033[0;32m
+BLUE  := \033[0;34m
+YELL  := \033[1;33m
+RED   := \033[0;31m
+NC    := \033[0m
+
+.PHONY: help setup check-env venv deps models pnpm whisper dev dev-whisper dev-backend dev-frontend stop clean
+
+help:
+	@printf "$(BLUE)Brainstorm Boost Desktop$(NC)\n\n"
+	@printf "  $(GREEN)make setup$(NC)         one-time: env keys, venv, deps, models, pnpm, whisper\n"
+	@printf "  $(GREEN)make dev$(NC)           run whisper + backend + frontend together\n"
+	@printf "  $(GREEN)make check-env$(NC)     re-run interactive env-var prompts\n"
+	@printf "  $(GREEN)make dev-whisper$(NC)   whisper server only (port $(WHISPER_PORT))\n"
+	@printf "  $(GREEN)make dev-backend$(NC)   FastAPI only     (port $(BACKEND_PORT))\n"
+	@printf "  $(GREEN)make dev-frontend$(NC)  Tauri app only\n"
+	@printf "  $(GREEN)make stop$(NC)          kill whisper + backend processes\n"
+	@printf "  $(GREEN)make clean$(NC)         remove venv, node_modules, whisper build\n"
+
+# ---------- setup ----------
+
+setup: check-env venv deps models pnpm whisper
+	@printf "\n$(GREEN)✓ setup complete. Run: make dev$(NC)\n"
+
+check-env:
+	@bash scripts/check-env.sh
+
+venv:
+	@if [ ! -d "$(VENV)" ]; then \
+	  printf "$(BLUE)creating venv$(NC)\n"; \
+	  python3 -m venv $(VENV); \
+	fi
+
+deps: venv
+	@printf "$(BLUE)installing python deps$(NC)\n"
+	@$(PIP) install --quiet --upgrade pip
+	@$(PIP) install --quiet -r $(BACKEND_DIR)/requirements.txt
+
+models:
+	@if [ ! -d "$(BACKEND_DIR)/app/models/utterance_classifier" ]; then \
+	  if [ -d "$(SOURCE_MODELS)/utterance_classifier" ]; then \
+	    printf "$(BLUE)copying SetFit classifier from $(SOURCE_MODELS)$(NC)\n"; \
+	    mkdir -p $(BACKEND_DIR)/app/models; \
+	    cp -R $(SOURCE_MODELS)/utterance_classifier $(BACKEND_DIR)/app/models/; \
+	  else \
+	    printf "$(YELL)⚠ SetFit model not found at $(SOURCE_MODELS). Deep Analysis will fail until it exists at $(BACKEND_DIR)/app/models/utterance_classifier/$(NC)\n"; \
+	  fi \
+	else \
+	  printf "$(GREEN)✓ SetFit model present$(NC)\n"; \
+	fi
+
+pnpm:
+	@printf "$(BLUE)installing frontend deps$(NC)\n"
+	@cd $(FRONTEND_DIR) && pnpm install
+
+whisper:
+	@if [ ! -d "$(BACKEND_DIR)/whisper-server-package" ]; then \
+	  printf "$(BLUE)building whisper ($(WHISPER_MODEL))$(NC)\n"; \
+	  cd $(BACKEND_DIR) && ./build_whisper.sh $(WHISPER_MODEL); \
+	else \
+	  printf "$(GREEN)✓ whisper already built$(NC)\n"; \
+	fi
+
+# ---------- dev ----------
+
+dev:
+	@printf "$(GREEN)starting whisper + backend + frontend$(NC)\n"
+	@trap 'printf "\n$(YELL)stopping...$(NC)\n"; kill 0' INT TERM EXIT; \
+	$(MAKE) -s dev-whisper & \
+	sleep 3 && $(MAKE) -s dev-backend & \
+	sleep 8 && $(MAKE) -s dev-frontend & \
+	wait
+
+dev-whisper:
+	@lsof -ti :$(WHISPER_PORT) | xargs -r kill -9 2>/dev/null || true
+	@cd $(BACKEND_DIR)/whisper-server-package && \
+	  ./run-server.sh --model models/ggml-$(WHISPER_MODEL).bin --host 0.0.0.0 --port $(WHISPER_PORT) --language en
+
+dev-backend:
+	@lsof -ti :$(BACKEND_PORT) | xargs -r kill -9 2>/dev/null || true
+	@set -a; [ -f $(BACKEND_DIR)/.env ] && source $(BACKEND_DIR)/.env; set +a; \
+	cd $(BACKEND_DIR) && source venv/bin/activate && python app/main.py
+
+dev-frontend:
+	@cd $(FRONTEND_DIR) && pnpm run tauri:dev
+
+stop:
+	@printf "$(YELL)killing whisper + backend$(NC)\n"
+	@pkill -9 -f whisper-server 2>/dev/null || true
+	@lsof -ti :$(BACKEND_PORT) | xargs -r kill -9 2>/dev/null || true
+	@lsof -ti :$(WHISPER_PORT) | xargs -r kill -9 2>/dev/null || true
+	@printf "$(GREEN)✓ stopped$(NC)\n"
+
+clean:
+	@printf "$(YELL)removing venv, node_modules, whisper build$(NC)\n"
+	@rm -rf $(VENV) $(FRONTEND_DIR)/node_modules $(BACKEND_DIR)/whisper-server-package
+	@printf "$(GREEN)✓ clean$(NC)\n"
