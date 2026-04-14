@@ -10,6 +10,8 @@ FRONTEND_DIR    := frontend
 VENV            := $(BACKEND_DIR)/venv
 PY              := $(VENV)/bin/python
 PIP             := $(VENV)/bin/pip
+# pin to a python with prebuilt ML wheels (3.14+ breaks pydantic-core/pyannote/torch)
+PYTHON_BIN      := $(shell command -v python3.12 || command -v python3.11 || command -v python3.13)
 WHISPER_MODEL   ?= small
 WHISPER_PORT    ?= 8178
 BACKEND_PORT    ?= 5167
@@ -43,9 +45,17 @@ check-env:
 	@bash scripts/check-env.sh
 
 venv:
+	@if [ -z "$(PYTHON_BIN)" ]; then \
+	  printf "$(RED)✗ need python 3.11/3.12/3.13 (3.14 lacks ML wheels). Install: brew install python@3.12$(NC)\n"; \
+	  exit 1; \
+	fi
+	@if [ -d "$(VENV)" ] && ! $(VENV)/bin/python -c 'import sys; exit(0 if sys.version_info < (3,14) else 1)' 2>/dev/null; then \
+	  printf "$(YELL)existing venv uses python 3.14+, recreating with $(PYTHON_BIN)$(NC)\n"; \
+	  rm -rf $(VENV); \
+	fi
 	@if [ ! -d "$(VENV)" ]; then \
-	  printf "$(BLUE)creating venv$(NC)\n"; \
-	  python3 -m venv $(VENV); \
+	  printf "$(BLUE)creating venv with $(PYTHON_BIN)$(NC)\n"; \
+	  $(PYTHON_BIN) -m venv $(VENV); \
 	fi
 
 deps: venv
