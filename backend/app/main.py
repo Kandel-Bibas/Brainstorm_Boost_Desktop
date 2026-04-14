@@ -12,6 +12,16 @@ from threading import Lock
 from transcript_processor import TranscriptProcessor
 import time
 
+# --- Brainstorm Boost pipeline (Stage 2 merge) --------------------------------
+# Ensure our schema extensions are applied on top of Meetily's SQLite DB, then
+# wire our FastAPI routers for deep analysis, speaker mapping, chat, and query.
+import database as bb_database
+bb_database.init_db()
+
+from routes.analyze import router as analyze_router
+from routes.chat import router as chat_router
+from routes.query import router as query_router
+
 # Load environment variables
 load_dotenv()
 
@@ -49,6 +59,16 @@ app.add_middleware(
     allow_headers=["*"],     # Allow all headers
     max_age=3600,            # Cache preflight requests for 1 hour
 )
+
+# Register Brainstorm Boost routers. Each router already uses `/api` as its
+# prefix so the following endpoints are exposed:
+#   POST /api/analyze                — Deep analysis trigger (with streaming)
+#   GET  /api/analyze/{id}/progress  — SSE progress for deep analysis
+#   POST /api/chat                   — Chat across meetings
+#   POST /api/query                  — Semantic search across meetings
+app.include_router(analyze_router)
+app.include_router(chat_router)
+app.include_router(query_router)
 
 # Global database manager instance for meeting management endpoints
 db = DatabaseManager()
@@ -629,6 +649,90 @@ async def search_transcripts(request: SearchRequest):
     except Exception as e:
         logger.error(f"Error searching transcripts: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+# --- Brainstorm Boost: deep-analysis + speaker mapping endpoints -------------
+#
+# These match the design spec (§ "Python Backend Integration"). The richer
+# streaming analyze endpoint lives in routes/analyze.py; the endpoints below
+# are the thin control-surface the frontend polls/triggers.
+
+class SpeakerMappingRequest(BaseModel):
+    mapping: dict  # e.g. {"SPEAKER_00": "Alice", "SPEAKER_01": "Bob"}
+
+
+@app.post("/api/deep-analysis/{meeting_id}")
+async def trigger_deep_analysis(meeting_id: str, background_tasks: BackgroundTasks):
+    """Kick off Tier-2 deep analysis in the background.
+
+    This marks the meeting as `running` and delegates to the hybrid pipeline.
+    The frontend subscribes to `/api/analyze/{meeting_id}/progress` (SSE) for
+    fine-grained streaming, or polls `/api/deep-analysis/{meeting_id}/status`.
+    """
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+
+    bb_database.update_analysis_status(meeting_id, "running")
+
+    def _run():
+        try:
+            raw_transcript = meeting.get("raw_transcript") or ""
+            if not raw_transcript:
+                # Fall back to the Meetily transcripts table.
+                import sqlite3
+                with bb_database.get_connection() as conn:
+                    rows = conn.execute(
+                        "SELECT transcript FROM transcripts WHERE meeting_id = ? ORDER BY timestamp",
+                        (meeting_id,),
+                    ).fetchall()
+                raw_transcript = "\n".join(r[0] for r in rows if r[0])
+
+            from hybrid_pipeline import run_hybrid_pipeline
+            ai_output = run_hybrid_pipeline(meeting_id, raw_transcript)
+            ai_output.pop("_clean_transcript", None)
+            bb_database.update_ai_output(meeting_id, ai_output)
+        except Exception as e:
+            logger.exception("Deep analysis failed for %s: %s", meeting_id, e)
+            bb_database.update_analysis_status(meeting_id, "failed")
+
+    background_tasks.add_task(_run)
+    return {"meeting_id": meeting_id, "status": "running"}
+
+
+@app.get("/api/deep-analysis/{meeting_id}/status")
+async def deep_analysis_status(meeting_id: str):
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {
+        "meeting_id": meeting_id,
+        "status": meeting.get("analysis_status") or "pending",
+        "deep_analysis": meeting.get("deep_analysis_json"),
+    }
+
+
+@app.get("/api/speakers/{meeting_id}")
+async def get_speakers(meeting_id: str):
+    """Return pyannote diarization output + any user-applied mapping."""
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {
+        "meeting_id": meeting_id,
+        "speakers": meeting.get("speakers_json"),
+        "mapping": meeting.get("speaker_mapping_json"),
+    }
+
+
+@app.post("/api/speakers/{meeting_id}/map")
+async def map_speakers(meeting_id: str, request: SpeakerMappingRequest):
+    """Persist the moderator's SPEAKER_XX -> real-name mapping."""
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    bb_database.update_speaker_mapping(meeting_id, request.mapping)
+    return {"meeting_id": meeting_id, "mapping": request.mapping}
+
 
 @app.on_event("shutdown")
 async def shutdown_event():

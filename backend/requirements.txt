@@ -8,3 +8,32 @@ uvicorn==0.34.0
 python-multipart==0.0.20
 aiosqlite==0.21.0
 ollama==0.5.2
+
+# --- Brainstorm Boost pipeline (Stage 2 merge) -------------------------------
+
+# LLM provider (cloud) — Gemini for our deep-analysis pipeline
+google-generativeai==0.8.3
+
+# LLM provider (local via Ollama / LM Studio, OpenAI-compatible)
+openai>=1.0.0
+httpx>=0.27.0
+
+# Speech-to-text (diarization + Whisper fallback)
+faster-whisper>=1.0.0
+pyannote.audio>=3.0.0
+
+# Vector search & embeddings for RAG chat/query
+chromadb>=0.4.0
+sentence-transformers>=2.0
+
+# Hybrid extraction pipeline (local model: SetFit + GLiNER)
+gliner>=0.2.20
+setfit>=1.1.0
+
+# Audio handling for diarization
+sounddevice>=0.4.0
+numpy>=1.24.0
+
+# Testing
+pytest>=8.0
+pytest-asyncio>=0.23.0
