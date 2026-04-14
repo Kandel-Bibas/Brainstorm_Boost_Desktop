@@ -81,6 +81,11 @@ pnpm:
 	@cd $(FRONTEND_DIR) && pnpm install
 
 whisper:
+	@if [ ! -d "$(BACKEND_DIR)/whisper.cpp/examples/server" ]; then \
+	  printf "$(BLUE)cloning whisper.cpp (submodule was lost during fork reset)$(NC)\n"; \
+	  rm -rf $(BACKEND_DIR)/whisper.cpp; \
+	  git clone --depth 1 --branch develop https://github.com/Zackriya-Solutions/whisper.cpp $(BACKEND_DIR)/whisper.cpp; \
+	fi
 	@if [ ! -d "$(BACKEND_DIR)/whisper-server-package" ]; then \
 	  printf "$(BLUE)building whisper ($(WHISPER_MODEL))$(NC)\n"; \
 	  cd $(BACKEND_DIR) && ./build_whisper.sh $(WHISPER_MODEL); \
