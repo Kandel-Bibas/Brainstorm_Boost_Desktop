@@ -2,10 +2,30 @@ import aiosqlite
 import json
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import Optional, Dict
 import logging
 from contextlib import asynccontextmanager
 import sqlite3
+
+
+def _default_db_path() -> str:
+    """Resolve the Meetily/Tauri shared SQLite path.
+
+    Mirrors the Rust side (`frontend/src-tauri/src/database/manager.rs`) which
+    opens `app_data_dir/meeting_minutes.sqlite`. On macOS that is
+    `~/Library/Application Support/com.meetily.ai/meeting_minutes.sqlite`.
+    """
+    env_path = os.getenv("DATABASE_PATH")
+    if env_path:
+        return str(Path(env_path).expanduser())
+    return str(
+        Path.home()
+        / "Library"
+        / "Application Support"
+        / "com.meetily.ai"
+        / "meeting_minutes.sqlite"
+    )
 try:
     from .schema_validator import SchemaValidator
 except ImportError:
@@ -20,7 +40,12 @@ logger = logging.getLogger(__name__)
 class DatabaseManager:
     def __init__(self, db_path: str = None):
         if db_path is None:
-            db_path = os.getenv('DATABASE_PATH', 'meeting_minutes.db')
+            db_path = _default_db_path()
+        # Ensure parent directory exists (Tauri creates this on app start,
+        # but when the Python backend runs standalone it may not).
+        parent = Path(db_path).parent
+        if str(parent) and not parent.exists():
+            parent.mkdir(parents=True, exist_ok=True)
         self.db_path = db_path
         self.schema_validator = SchemaValidator(self.db_path)
         self._init_db()

@@ -30,18 +30,33 @@ from pathlib import Path
 
 
 def _resolve_db_path() -> Path:
-    """Resolve the shared SQLite path used by Meetily's `db.DatabaseManager`."""
+    """Resolve the shared SQLite path used by Tauri's Rust DatabaseManager.
+
+    Tauri writes to `app_data_dir/meeting_minutes.sqlite`, which on macOS is
+    `~/Library/Application Support/com.meetily.ai/meeting_minutes.sqlite`.
+    Our Python backend must read from and write to the SAME file so that
+    meetings created in the Tauri UI are visible to the deep-analysis and
+    speaker-mapping endpoints.
+    """
     env_path = os.getenv("DATABASE_PATH")
     if env_path:
         return Path(env_path).expanduser().resolve()
-    # Match the default used by backend/app/db.py::DatabaseManager
-    return Path("meeting_minutes.db").resolve()
+    return (
+        Path.home()
+        / "Library"
+        / "Application Support"
+        / "com.meetily.ai"
+        / "meeting_minutes.sqlite"
+    )
 
 
 DB_PATH = _resolve_db_path()
 
 
 def get_connection() -> sqlite3.Connection:
+    # Ensure the parent directory exists. Tauri normally creates this, but
+    # the Python backend may start first on a fresh install.
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
