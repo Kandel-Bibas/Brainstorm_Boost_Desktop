@@ -271,6 +271,11 @@ export function BuiltInModelManager({ selectedModel, onModelSelect }: BuiltInMod
 
   return (
     <div>
+      <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs leading-relaxed text-gray-700">
+        Runs on your device via bundled llama.cpp. No data leaves your machine.
+        Choose a smaller model (1B) for fast laptops or a larger one (3B+) for
+        higher-quality summaries.
+      </div>
       <div className="flex items-center justify-between mb-4">
         <h4 className="text-sm font-bold">Built-in AI Models</h4>
       </div>

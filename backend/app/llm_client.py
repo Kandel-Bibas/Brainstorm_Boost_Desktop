@@ -158,7 +158,7 @@ def get_available_providers() -> list[str]:
     return providers
 
 
-def _get_gemini_client(system_prompt: str = SYSTEM_PROMPT):
+def _get_gemini_client(system_prompt: str = SYSTEM_PROMPT, model: str = None):
     import google.generativeai as genai
 
     api_key = os.getenv("GOOGLE_API_KEY")
@@ -166,10 +166,9 @@ def _get_gemini_client(system_prompt: str = SYSTEM_PROMPT):
         raise ValueError("GOOGLE_API_KEY environment variable is not set")
     genai.configure(api_key=api_key)
     return genai.GenerativeModel(
-        model_name=GEMINI_MODEL,
+        model_name=model or GEMINI_MODEL,
         system_instruction=system_prompt,
     )
-    return _gemini_client
 
 
 def _parse_json_response(text: str) -> dict:
@@ -214,10 +213,10 @@ def _format_transcript_for_prompt(utterances: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _analyze_with_gemini(user_prompt: str, system_prompt: str = SYSTEM_PROMPT) -> dict:
+def _analyze_with_gemini(user_prompt: str, system_prompt: str = SYSTEM_PROMPT, model_name: str = None) -> dict:
     import google.generativeai as genai
 
-    model = _get_gemini_client(system_prompt=system_prompt)
+    model = _get_gemini_client(system_prompt=system_prompt, model=model_name)
 
     # First attempt
     try:
@@ -310,7 +309,7 @@ def analyze_transcript(utterances: list, provider: str = None) -> dict:
         raise ValueError(f"Unknown provider: {provider}")
 
 
-def generate(prompt: str, provider: str = None, system_prompt: str = None) -> dict:
+def generate(prompt: str, provider: str = None, system_prompt: str = None, model: str = None) -> dict:
     """Send a free-form prompt to an LLM and return parsed JSON response.
 
     Unlike analyze_transcript() which formats utterances into the meeting analysis
@@ -327,7 +326,7 @@ def generate(prompt: str, provider: str = None, system_prompt: str = None) -> di
     effective_system = system_prompt if system_prompt is not None else GENERAL_SYSTEM_PROMPT
 
     if provider == "gemini":
-        return _analyze_with_gemini(prompt, system_prompt=effective_system)
+        return _analyze_with_gemini(prompt, system_prompt=effective_system, model_name=model)
     elif provider == "ollama":
         return _analyze_with_ollama(prompt, system_prompt=effective_system)
     else:

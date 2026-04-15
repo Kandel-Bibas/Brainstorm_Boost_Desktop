@@ -143,7 +143,9 @@ export const bbApi = {
     message: string,
     sessionId?: string | null,
     contextMeetingId?: string | null,
-    provider?: string | null
+    provider?: string | null,
+    model?: string | null,
+    meetingId?: string | null
   ) {
     return jsonRequest<ChatResponse>(`${BASE}/api/chat`, {
       method: 'POST',
@@ -153,6 +155,8 @@ export const bbApi = {
         session_id: sessionId ?? null,
         context_meeting_id: contextMeetingId ?? null,
         provider: provider ?? null,
+        model: model ?? null,
+        meeting_id: meetingId ?? null,
       }),
     });
   },

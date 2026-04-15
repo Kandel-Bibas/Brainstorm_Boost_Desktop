@@ -10,9 +10,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FileText, MessageCircle, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { bbApi, type ChatSource } from '@/lib/bb-api';
 import { ChatMessage } from './ChatMessage';
 import { cn } from '@/lib/utils';
+import { useConfig } from '@/contexts/ConfigContext';
 
 interface ChatPageProps {
   provider?: string;
@@ -32,10 +40,38 @@ const SUGGESTED_PROMPTS = [
   'Compare discussions across meetings',
 ];
 
-export function ChatPage({ provider }: ChatPageProps) {
+const PROVIDER_OPTIONS: Array<{ value: string; label: string; defaultModel: string }> = [
+  { value: 'gemini', label: 'Gemini', defaultModel: 'gemini-2.5-flash' },
+  { value: 'claude', label: 'Claude', defaultModel: 'claude-sonnet-4-5-20250929' },
+  { value: 'openai', label: 'OpenAI', defaultModel: 'gpt-4o-mini' },
+  { value: 'groq', label: 'Groq', defaultModel: 'llama-3.3-70b-versatile' },
+  { value: 'openrouter', label: 'OpenRouter', defaultModel: 'openai/gpt-4o-mini' },
+  { value: 'ollama', label: 'Ollama', defaultModel: 'llama3.2:latest' },
+];
+
+export function ChatPage({ provider: providerProp }: ChatPageProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const contextMeetingId = searchParams?.get('meeting') ?? null;
+  const urlMeetingId = searchParams?.get('meeting_id') ?? searchParams?.get('meeting') ?? null;
+
+  const config = useConfig();
+  const savedProvider = config?.modelConfig?.provider;
+  const savedModel = config?.modelConfig?.model;
+
+  // Initialize selected provider/model from: prop > saved config > Gemini default
+  const initialProvider =
+    providerProp ||
+    (savedProvider && PROVIDER_OPTIONS.find((p) => p.value === savedProvider)
+      ? savedProvider
+      : 'gemini');
+  const initialModel =
+    (providerProp ? undefined : savedModel) ||
+    PROVIDER_OPTIONS.find((p) => p.value === initialProvider)?.defaultModel ||
+    'gemini-2.5-flash';
+
+  const [selectedProvider, setSelectedProvider] = useState<string>(initialProvider);
+  const [selectedModel, setSelectedModel] = useState<string>(initialModel);
+  const [scope, setScope] = useState<'all' | 'meeting'>(urlMeetingId ? 'meeting' : 'all');
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -43,6 +79,8 @@ export function ChatPage({ provider }: ChatPageProps) {
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [latestSources, setLatestSources] = useState<ChatSource[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
+
+  const scopedMeetingId = scope === 'meeting' ? urlMeetingId : null;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -62,8 +100,10 @@ export function ChatPage({ provider }: ChatPageProps) {
       const result = await bbApi.sendChatMessage(
         text.trim(),
         sessionId,
-        contextMeetingId,
-        provider
+        scopedMeetingId,
+        selectedProvider,
+        selectedModel,
+        scopedMeetingId
       );
       setSessionId(result.session_id);
       setLatestSources(result.sources ?? []);
@@ -102,17 +142,51 @@ export function ChatPage({ provider }: ChatPageProps) {
     <div className="flex h-[calc(100vh-5rem)] gap-0 overflow-hidden rounded-2xl border border-border/60 bg-background">
       {/* Left: Conversation */}
       <div className="flex w-[60%] flex-col border-r border-border/60">
-        <div className="flex items-center gap-3 border-b border-border/60 px-6 py-4">
+        <div className="flex items-center gap-3 border-b border-border/60 px-6 py-3">
           <div className="flex size-8 items-center justify-center rounded-xl bg-primary/10">
             <MessageCircle className="size-4 text-primary" />
           </div>
-          <div>
+          <div className="flex-1">
             <h2 className="text-sm font-semibold text-foreground">Chat</h2>
-            {contextMeetingId && (
-              <p className="text-xs text-muted-foreground">
-                Scoped to meeting context
-              </p>
-            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Select
+              value={selectedProvider}
+              onValueChange={(value) => {
+                setSelectedProvider(value);
+                const opt = PROVIDER_OPTIONS.find((p) => p.value === value);
+                if (opt) setSelectedModel(opt.defaultModel);
+              }}
+            >
+              <SelectTrigger className="h-8 w-[130px] text-xs">
+                <SelectValue placeholder="Provider" />
+              </SelectTrigger>
+              <SelectContent>
+                {PROVIDER_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={scope}
+              onValueChange={(v) => setScope(v as 'all' | 'meeting')}
+            >
+              <SelectTrigger className="h-8 w-[140px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All meetings</SelectItem>
+                <SelectItem
+                  value="meeting"
+                  disabled={!urlMeetingId}
+                  className="text-xs"
+                >
+                  This meeting
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

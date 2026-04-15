@@ -100,6 +100,24 @@ pub fn get_available_models() -> Vec<ModelDef> {
             },
             description: "Balanced model. Great quality/speed trade-off. Requires ~3.5GB RAM.".to_string(),
         },
+        // Qwen 2.5 3B Instruct - High-quality compact tier
+        ModelDef {
+            name: "qwen2.5:3b-instruct".to_string(),
+            display_name: "Qwen 2.5 3B Instruct".to_string(),
+            gguf_file: "qwen2.5-3b-instruct-q4_k_m.gguf".to_string(),
+            template: "chatml".to_string(),
+            download_url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf".to_string(),
+            size_mb: 1930,
+            context_size: 32768,
+            layer_count: 36,
+            sampling: SamplingParams {
+                temperature: 0.7,
+                top_k: 20,
+                top_p: 0.8,
+                stop_tokens: vec!["<|im_end|>".to_string()],
+            },
+            description: "High-quality compact model. Strong summarization and reasoning. Requires ~2.5GB RAM.".to_string(),
+        },
     ]
 }
 
@@ -145,6 +163,15 @@ pub const GEMMA3_TEMPLATE: &str = "\
 <start_of_turn>model
 ";
 
+/// ChatML template (used by Qwen 2.5 and similar)
+pub const CHATML_TEMPLATE: &str = "\
+<|im_start|>system
+{system_prompt}<|im_end|>
+<|im_start|>user
+{user_prompt}<|im_end|>
+<|im_start|>assistant
+";
+
 /// Format a prompt using the specified template
 ///
 /// # Arguments
@@ -161,6 +188,7 @@ pub fn format_prompt(
 ) -> Result<String> {
     let template = match template_name {
         "gemma3" => GEMMA3_TEMPLATE,
+        "chatml" => CHATML_TEMPLATE,
         _ => return Err(anyhow!("Unknown template: {}", template_name)),
     };
 

@@ -33,7 +33,7 @@ class ChatSession:
                 raise ValueError(f"Chat session '{session_id}' not found")
             self.session_id = session_id
 
-    def send_message(self, message: str, memory, context_meeting_id: str = None, provider: str = None) -> dict:
+    def send_message(self, message: str, memory, context_meeting_id: str = None, provider: str = None, model: str = None) -> dict:
         """Process a user message and return the assistant's response."""
         # 1. Save user message to DB
         add_chat_message(self.session_id, "user", message, context_meeting_id=context_meeting_id)
@@ -48,7 +48,7 @@ class ChatSession:
         prompt = self._build_prompt(message, history, rag_context)
 
         # 5. Call llm_client.generate() with system_prompt=CHAT_SYSTEM_PROMPT
-        result = generate(prompt, provider=provider, system_prompt=CHAT_SYSTEM_PROMPT)
+        result = generate(prompt, provider=provider, model=model, system_prompt=CHAT_SYSTEM_PROMPT)
 
         # 6. Extract answer + sources from LLM response
         answer = result.get("answer", str(result))

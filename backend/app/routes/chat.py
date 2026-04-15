@@ -40,7 +40,10 @@ async def chat(request: Request):
 
     session_id = body.get("session_id")
     context_meeting_id = body.get("context_meeting_id")
+    # meeting_id takes precedence over context_meeting_id (Track C scope control)
+    meeting_id = body.get("meeting_id") or context_meeting_id
     provider = body.get("provider")
+    model = body.get("model")
 
     try:
         session = ChatSession(session_id=session_id)
@@ -53,8 +56,9 @@ async def chat(request: Request):
         result = session.send_message(
             message,
             memory=memory,
-            context_meeting_id=context_meeting_id,
+            context_meeting_id=meeting_id,
             provider=provider,
+            model=model,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
