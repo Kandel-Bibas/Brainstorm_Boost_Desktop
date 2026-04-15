@@ -1004,6 +1004,254 @@ pub async fn is_import_in_progress_command() -> bool {
     is_import_in_progress()
 }
 
+// ============================================================================
+// Transcript File Import
+// ============================================================================
+//
+// Allows importing a pre-existing transcript file (.txt, .md, .vtt, .srt) as a
+// new meeting, skipping the Whisper/audio pipeline entirely. Manual Tier 2
+// "Deep Analysis" can then be run on the resulting meeting.
+
+const TRANSCRIPT_EXTENSIONS: &[&str] = &["txt", "md", "markdown", "vtt", "srt"];
+
+/// Parse a VTT/SRT timestamp like "00:01:23.456" or "00:01:23,456" into seconds.
+fn parse_timestamp_seconds(s: &str) -> Option<f64> {
+    let s = s.trim().replace(',', ".");
+    let parts: Vec<&str> = s.split(':').collect();
+    match parts.len() {
+        3 => {
+            let h: f64 = parts[0].parse().ok()?;
+            let m: f64 = parts[1].parse().ok()?;
+            let sec: f64 = parts[2].parse().ok()?;
+            Some(h * 3600.0 + m * 60.0 + sec)
+        }
+        2 => {
+            let m: f64 = parts[0].parse().ok()?;
+            let sec: f64 = parts[1].parse().ok()?;
+            Some(m * 60.0 + sec)
+        }
+        _ => None,
+    }
+}
+
+/// Parse an SRT or VTT file into (text, start_ms, end_ms) tuples.
+/// Returns an empty vec if no cues parsed.
+fn parse_subtitle_file(content: &str) -> Vec<(String, f64, f64)> {
+    let mut out = Vec::new();
+    // Normalize line endings
+    let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
+    // Split into blocks separated by blank lines
+    for block in normalized.split("\n\n") {
+        let lines: Vec<&str> = block.lines().collect();
+        if lines.is_empty() {
+            continue;
+        }
+        // Find the timestamp line (contains "-->")
+        let ts_idx = lines.iter().position(|l| l.contains("-->"));
+        let Some(ts_idx) = ts_idx else { continue };
+        let ts_line = lines[ts_idx];
+        let Some((start, end)) = ts_line.split_once("-->") else { continue };
+        // Strip any VTT cue settings after the end timestamp (space-separated)
+        let end = end.split_whitespace().next().unwrap_or(end);
+        let Some(start_s) = parse_timestamp_seconds(start) else { continue };
+        let Some(end_s) = parse_timestamp_seconds(end) else { continue };
+        let text = lines[ts_idx + 1..].join(" ").trim().to_string();
+        if text.is_empty() {
+            continue;
+        }
+        out.push((text, start_s * 1000.0, end_s * 1000.0));
+    }
+    out
+}
+
+/// Parse a plain text / markdown file into paragraph segments with synthetic
+/// timestamps. Each non-empty paragraph (split on blank lines) becomes one
+/// segment; if no blank lines, split on single newlines.
+fn parse_plain_transcript(content: &str) -> Vec<(String, f64, f64)> {
+    let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
+    let mut paragraphs: Vec<String> = normalized
+        .split("\n\n")
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect();
+    if paragraphs.len() <= 1 {
+        paragraphs = normalized
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+    }
+    // Synthesize timestamps: ~3 seconds per paragraph as a placeholder.
+    let step_ms = 3000.0;
+    paragraphs
+        .into_iter()
+        .enumerate()
+        .map(|(i, text)| {
+            let start = (i as f64) * step_ms;
+            let end = start + step_ms;
+            (text, start, end)
+        })
+        .collect()
+}
+
+/// Info about a selected transcript file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranscriptFileInfo {
+    pub path: String,
+    pub filename: String,
+    pub format: String,
+    pub size_bytes: u64,
+    pub segment_count: usize,
+}
+
+fn validate_transcript_file(path: &Path) -> Result<TranscriptFileInfo> {
+    if !path.exists() {
+        return Err(anyhow!("File does not exist: {}", path.display()));
+    }
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+    if !TRANSCRIPT_EXTENSIONS.contains(&extension.as_str()) {
+        return Err(anyhow!(
+            "Unsupported transcript format: .{}. Supported: {}",
+            extension,
+            TRANSCRIPT_EXTENSIONS.join(", ")
+        ));
+    }
+    let metadata = std::fs::metadata(path)
+        .map_err(|e| anyhow!("Failed to stat file: {}", e))?;
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| anyhow!("Failed to read transcript file: {}", e))?;
+    let segments = match extension.as_str() {
+        "vtt" | "srt" => parse_subtitle_file(&content),
+        _ => parse_plain_transcript(&content),
+    };
+    if segments.is_empty() {
+        return Err(anyhow!("Transcript file appears to be empty or unparseable"));
+    }
+    let filename = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("transcript")
+        .to_string();
+    Ok(TranscriptFileInfo {
+        path: path.to_string_lossy().to_string(),
+        filename,
+        format: extension,
+        size_bytes: metadata.len(),
+        segment_count: segments.len(),
+    })
+}
+
+/// Select and validate a transcript file via native dialog.
+#[tauri::command]
+pub async fn select_and_validate_transcript_command<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<TranscriptFileInfo>, String> {
+    info!("Opening file dialog for transcript import");
+    let app_clone = app.clone();
+    let file_path = tokio::task::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .add_filter("Transcript Files", &TRANSCRIPT_EXTENSIONS.iter().map(|s| *s).collect::<Vec<_>>())
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("File dialog task failed: {}", e))?;
+    match file_path {
+        Some(path) => {
+            let path_str = path.to_string();
+            validate_transcript_file(Path::new(&path_str)).map(Some).map_err(|e| e.to_string())
+        }
+        None => Ok(None),
+    }
+}
+
+/// Validate a transcript file from a given path.
+#[tauri::command]
+pub async fn validate_transcript_file_command(path: String) -> Result<TranscriptFileInfo, String> {
+    validate_transcript_file(Path::new(&path)).map_err(|e| e.to_string())
+}
+
+/// Import a transcript file as a new meeting (no Whisper, no audio).
+#[tauri::command]
+pub async fn import_transcript_file_command<R: Runtime>(
+    app: AppHandle<R>,
+    source_path: String,
+    title: String,
+) -> Result<ImportResult, String> {
+    let path = PathBuf::from(&source_path);
+    let info = validate_transcript_file(&path).map_err(|e| e.to_string())?;
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read transcript: {}", e))?;
+    let raw_segments = match info.format.as_str() {
+        "vtt" | "srt" => parse_subtitle_file(&content),
+        _ => parse_plain_transcript(&content),
+    };
+    if raw_segments.is_empty() {
+        return Err("Transcript file produced no segments".to_string());
+    }
+
+    // Build a meeting folder and copy the source transcript alongside for provenance.
+    let base_folder = get_default_recordings_folder();
+    let meeting_folder = create_meeting_folder(&base_folder, &title, false)
+        .map_err(|e| format!("Failed to create meeting folder: {}", e))?;
+    let dest_name = format!("transcript.{}", info.format);
+    let dest_path = meeting_folder.join(&dest_name);
+    if let Err(e) = std::fs::copy(&path, &dest_path) {
+        warn!("Failed to copy source transcript into meeting folder: {}", e);
+    }
+
+    let segments = create_transcript_segments(&raw_segments);
+    let duration_seconds = raw_segments
+        .last()
+        .map(|(_, _, end_ms)| end_ms / 1000.0)
+        .unwrap_or(0.0);
+
+    let app_state = app
+        .try_state::<AppState>()
+        .ok_or_else(|| "App state not available".to_string())?;
+    let meeting_id = create_meeting_with_transcripts(
+        app_state.db_manager.pool(),
+        &title,
+        &segments,
+        meeting_folder.to_string_lossy().to_string(),
+    )
+    .await
+    .map_err(|e| format!("Failed to create meeting: {}", e))?;
+
+    if let Err(e) = write_transcripts_json(&meeting_folder, &segments) {
+        warn!("Failed to write transcripts.json: {}", e);
+    }
+    if let Err(e) = write_import_metadata(
+        &meeting_folder,
+        &meeting_id,
+        &title,
+        duration_seconds,
+        &dest_name,
+        "transcript-import",
+    ) {
+        warn!("Failed to write metadata.json: {}", e);
+    }
+
+    info!(
+        "Imported transcript '{}' as meeting {} with {} segments",
+        info.filename,
+        meeting_id,
+        segments.len()
+    );
+
+    Ok(ImportResult {
+        meeting_id,
+        title,
+        segments_count: segments.len(),
+        duration_seconds,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

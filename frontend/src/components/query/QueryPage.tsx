@@ -19,13 +19,6 @@ interface QueryPageProps {
   provider?: string;
 }
 
-const SUGGESTIONS = [
-  'Find every mention of the Q3 roadmap',
-  'What has David committed to across meetings?',
-  'Open risks about the deployment',
-  'Decisions related to pricing',
-];
-
 export function QueryPage({ provider }: QueryPageProps) {
   const router = useRouter();
   const [question, setQuestion] = useState('');
@@ -54,16 +47,18 @@ export function QueryPage({ provider }: QueryPageProps) {
 
   return (
     <div className="flex h-[calc(100vh-5rem)] flex-col gap-4 overflow-hidden rounded-2xl border border-border/60 bg-background p-6">
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10">
+      <div className="flex items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
           <Sparkles className="size-4 text-primary" />
         </div>
-        <div>
+        <div className="space-y-1">
           <h1 className="text-base font-semibold text-foreground">
             Knowledge Graph Search
           </h1>
-          <p className="text-xs text-muted-foreground">
-            Semantic search across every analyzed meeting.
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Search across all your meetings by topic, action item, decision, or speaker.
+            Results come from a local vector index of every meeting you've analyzed.
+            Click a result to jump to the source meeting.
           </p>
         </div>
       </div>
@@ -96,23 +91,10 @@ export function QueryPage({ provider }: QueryPageProps) {
       </form>
 
       {!answer && results.length === 0 && !loading && !error && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {SUGGESTIONS.map((s) => (
-            <button
-              type="button"
-              key={s}
-              onClick={() => {
-                setQuestion(s);
-                run(s);
-              }}
-              className={cn(
-                'rounded-xl border border-border/60 bg-secondary/40 px-4 py-3 text-left text-sm text-foreground',
-                'transition-colors hover:border-primary/50 hover:bg-primary/5'
-              )}
-            >
-              {s}
-            </button>
-          ))}
+        <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/60 bg-secondary/20 p-8 text-center">
+          <p className="text-sm text-muted-foreground">
+            Ask a question above to search your meetings.
+          </p>
         </div>
       )}
 

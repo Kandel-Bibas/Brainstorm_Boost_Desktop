@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useEffect, useCallback, forwardRef, useImperativeHandle } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Summary, SummaryDataResponse, SummaryFormat, BlockNoteBlock } from '@/types';
 import { AISummary } from './index';
 
 // NOTE: BlockNote rich-text editor has been removed (per fork trimming).
-// This component now renders summaries read-only as Markdown (HTML) or falls
-// back to the legacy AISummary block view. The component name/exports are
+// This component renders summaries read-only using react-markdown + remark-gfm,
+// which handles GitHub-flavored markdown including tables, task lists, strikethrough,
+// headings, bold, italic, code blocks, and lists. The component name/exports are
 // preserved to avoid churn in callers; "BlockNote" is a historical name only.
 
 interface BlockNoteSummaryViewProps {
@@ -63,64 +66,6 @@ function detectSummaryFormat(data: any): { format: SummaryFormat; data: any } {
   return { format: 'legacy', data: null };
 }
 
-// Minimal, safe-ish Markdown → HTML renderer.
-// Handles headings, bullet lists, ordered lists, bold/italic/code, and paragraphs.
-// Escapes raw HTML to avoid injection from model output.
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function renderInline(s: string): string {
-  return escapeHtml(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-}
-
-function markdownToHtml(md: string): string {
-  const lines = md.split('\n');
-  const out: string[] = [];
-  let inUl = false;
-  let inOl = false;
-  const closeLists = () => {
-    if (inUl) { out.push('</ul>'); inUl = false; }
-    if (inOl) { out.push('</ol>'); inOl = false; }
-  };
-
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    if (!line.trim()) { closeLists(); continue; }
-
-    const h = line.match(/^(#{1,6})\s+(.*)$/);
-    if (h) {
-      closeLists();
-      const level = h[1].length;
-      out.push(`<h${level}>${renderInline(h[2])}</h${level}>`);
-      continue;
-    }
-
-    if (/^[-*]\s+/.test(line)) {
-      if (!inUl) { closeLists(); out.push('<ul>'); inUl = true; }
-      out.push(`<li>${renderInline(line.replace(/^[-*]\s+/, ''))}</li>`);
-      continue;
-    }
-
-    if (/^\d+\.\s+/.test(line)) {
-      if (!inOl) { closeLists(); out.push('<ol>'); inOl = true; }
-      out.push(`<li>${renderInline(line.replace(/^\d+\.\s+/, ''))}</li>`);
-      continue;
-    }
-
-    closeLists();
-    out.push(`<p>${renderInline(line)}</p>`);
-  }
-  closeLists();
-  return out.join('\n');
-}
-
 export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNoteSummaryViewProps>(({
   summaryData,
   onSave,
@@ -168,15 +113,16 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
     );
   }
 
-  // Render Markdown format as read-only HTML.
+  // Render Markdown format as read-only HTML using react-markdown + remark-gfm.
   if (format === 'markdown') {
-    const html = markdownToHtml(data?.markdown ?? '');
+    const markdown = data?.markdown ?? '';
     return (
       <div className="flex flex-col w-full">
-        <div
-          className="w-full prose prose-sm max-w-none"
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
+        <div className="w-full prose prose-sm max-w-none prose-table:my-2 prose-headings:mt-4 prose-headings:mb-2 prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-th:bg-gray-100 prose-th:px-2 prose-th:py-1 prose-td:px-2 prose-td:py-1 prose-table:border prose-table:border-gray-200 prose-th:border prose-th:border-gray-200 prose-td:border prose-td:border-gray-200">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            {markdown}
+          </ReactMarkdown>
+        </div>
       </div>
     );
   }

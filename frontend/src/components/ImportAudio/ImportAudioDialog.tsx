@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import {
   Upload,
   Globe,
@@ -8,6 +9,7 @@ import {
   X,
   Cpu,
   FileAudio,
+  FileText,
   Clock,
   HardDrive,
   ChevronDown,
@@ -46,6 +48,16 @@ interface ImportAudioDialogProps {
   onComplete?: () => void;
 }
 
+type ImportMode = 'audio' | 'transcript';
+
+interface TranscriptFileInfo {
+  path: string;
+  filename: string;
+  format: string;
+  size_bytes: number;
+  segment_count: number;
+}
+
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -78,6 +90,10 @@ export function ImportAudioDialog({
   const [selectedLang, setSelectedLang] = useState(selectedLanguage || 'auto');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [titleModifiedByUser, setTitleModifiedByUser] = useState(false);
+  const [mode, setMode] = useState<ImportMode>('audio');
+  const [transcriptInfo, setTranscriptInfo] = useState<TranscriptFileInfo | null>(null);
+  const [transcriptBusy, setTranscriptBusy] = useState(false);
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
 
   // Always start as false — represents "dialog has not yet been opened".
   // Do NOT initialize from the `open` prop: if the component mounts with open=true
@@ -139,6 +155,10 @@ export function ImportAudioDialog({
       setTitleModifiedByUser(false);
       setSelectedLang(selectedLanguage || 'auto');
       setShowAdvanced(false);
+      setMode('audio');
+      setTranscriptInfo(null);
+      setTranscriptError(null);
+      setTranscriptBusy(false);
 
       // Validate preselected file if provided
       if (preselectedFile) {
@@ -181,6 +201,53 @@ export function ImportAudioDialog({
     const info = await selectFile();
     if (info) {
       setTitle(info.filename);
+    }
+  };
+
+  const handleSelectTranscript = async () => {
+    setTranscriptBusy(true);
+    setTranscriptError(null);
+    try {
+      const info = await invoke<TranscriptFileInfo | null>(
+        'select_and_validate_transcript_command'
+      );
+      if (info) {
+        setTranscriptInfo(info);
+        if (!titleModifiedByUser) setTitle(info.filename);
+      }
+    } catch (err: any) {
+      const msg = typeof err === 'string' ? err : err?.message || String(err);
+      setTranscriptError(msg);
+    } finally {
+      setTranscriptBusy(false);
+    }
+  };
+
+  const handleStartTranscriptImport = async () => {
+    if (!transcriptInfo) return;
+    setTranscriptBusy(true);
+    setTranscriptError(null);
+    try {
+      const result = await invoke<{
+        meeting_id: string;
+        title: string;
+        segments_count: number;
+        duration_seconds: number;
+      }>('import_transcript_file_command', {
+        sourcePath: transcriptInfo.path,
+        title: title || transcriptInfo.filename,
+      });
+      toast.success(`Import complete! ${result.segments_count} segments created.`);
+      refetchMeetings();
+      onComplete?.();
+      onOpenChange(false);
+      router.push(`/meeting-details?id=${result.meeting_id}`);
+    } catch (err: any) {
+      const msg = typeof err === 'string' ? err : err?.message || String(err);
+      setTranscriptError(msg);
+      toast.error('Transcript import failed', { description: msg });
+    } finally {
+      setTranscriptBusy(false);
     }
   };
 
@@ -260,13 +327,110 @@ export function ImportAudioDialog({
               ? progress?.message || 'Processing audio...'
               : error
               ? 'An error occurred during import'
-              : 'Import an audio file to create a new meeting with transcripts'}
+              : mode === 'audio'
+              ? 'Import an audio file to create a new meeting with transcripts'
+              : 'Import an existing transcript (txt, md, vtt, srt) as a new meeting — no audio processing required.'}
           </DialogDescription>
         </DialogHeader>
 
+        {/* Mode selector: only shown when idle */}
+        {!isProcessing && !error && !transcriptBusy && (
+          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1 w-fit">
+            <button
+              type="button"
+              onClick={() => setMode('audio')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition-colors ${
+                mode === 'audio'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <FileAudio className="h-3.5 w-3.5" />
+              Audio file
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('transcript')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition-colors ${
+                mode === 'transcript'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Transcript file
+            </button>
+          </div>
+        )}
+
         <div className="space-y-4 py-4">
-          {/* File selection / info */}
-          {!isProcessing && !error && (
+          {/* Transcript-file UI */}
+          {mode === 'transcript' && !isProcessing && !error && (
+            <>
+              {transcriptInfo ? (
+                <div className="bg-gray-50 rounded-lg p-4 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <FileText className="h-8 w-8 text-blue-600 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-gray-900 truncate">{transcriptInfo.filename}</p>
+                      <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                        <span className="flex items-center gap-1">
+                          <HardDrive className="h-3.5 w-3.5" />
+                          {formatFileSize(transcriptInfo.size_bytes)}
+                        </span>
+                        <span className="text-blue-600 font-medium">.{transcriptInfo.format}</span>
+                        <span>{transcriptInfo.segment_count} segments</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium text-gray-700">Meeting Title</label>
+                    <Input
+                      value={title}
+                      onChange={(e) => {
+                        setTitle(e.target.value);
+                        setTitleModifiedByUser(true);
+                      }}
+                      placeholder="Enter meeting title"
+                    />
+                  </div>
+                  <Button variant="outline" size="sm" onClick={handleSelectTranscript} className="w-full" disabled={transcriptBusy}>
+                    Choose Different File
+                  </Button>
+                </div>
+              ) : (
+                <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
+                  <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <Button onClick={handleSelectTranscript} disabled={transcriptBusy}>
+                    {transcriptBusy ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Validating...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-4 w-4 mr-2" />
+                        Select Transcript File
+                      </>
+                    )}
+                  </Button>
+                  <p className="text-sm text-gray-500 mt-2">Supported: .txt, .md, .vtt, .srt</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Skips Whisper transcription. You can run Deep Analysis manually afterwards.
+                  </p>
+                </div>
+              )}
+
+              {transcriptError && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                  <p className="text-sm text-red-800">{transcriptError}</p>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Audio-file UI */}
+          {mode === 'audio' && !isProcessing && !error && (
             <>
               {fileInfo ? (
                 <div className="bg-gray-50 rounded-lg p-4 space-y-3">
@@ -437,7 +601,7 @@ export function ImportAudioDialog({
         </div>
 
         <DialogFooter>
-          {!isProcessing && !error && (
+          {!isProcessing && !error && mode === 'audio' && (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
@@ -449,6 +613,30 @@ export function ImportAudioDialog({
               >
                 <Upload className="h-4 w-4 mr-2" />
                 Import
+              </Button>
+            </>
+          )}
+          {!isProcessing && !error && mode === 'transcript' && (
+            <>
+              <Button variant="outline" onClick={() => onOpenChange(false)} disabled={transcriptBusy}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleStartTranscriptImport}
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={!transcriptInfo || transcriptBusy}
+              >
+                {transcriptBusy ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Importing...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-4 w-4 mr-2" />
+                    Import Transcript
+                  </>
+                )}
               </Button>
             </>
           )}
