@@ -1,6 +1,6 @@
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Meetily',
-  description: 'AI-powered meeting assistant',
+  title: 'Brainstorm Boost',
+  description: 'Structured extraction for group-thinking sessions — on-device.',
 };

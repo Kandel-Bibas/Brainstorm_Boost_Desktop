@@ -1,7 +1,8 @@
 {
-    "name": "meetily",
+    "name": "brainstorm-boost-desktop",
     "version": "0.3.0",
     "private": true,
+    "description": "Brainstorm Boost — turn meeting transcripts into ranked topics, action items, decisions, and speaker-attributed insights. Privacy-first, on-device structured extraction for moderators and facilitators. Based on Meetily (MIT).",
     "main": "electron/main.js",
     "scripts": {
         "dev": "next dev -p 3118",

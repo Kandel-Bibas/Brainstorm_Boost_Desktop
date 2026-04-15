@@ -1,3 +1,11 @@
+# Brainstorm Boost Desktop
+
+Brainstorm Boost turns meeting transcripts into ranked topics, action items, decisions, and speaker-attributed insights — designed for moderators and facilitators running group-thinking sessions who need usable output with minimal curation. Runs privately on-device.
+
+Based on **Meetily** (MIT) by Zackriya Solutions — see the upstream attribution below.
+
+---
+
 <div align="center" style="border-bottom: none">
     <h1>
         <img src="docs/Meetily-6.png" style="border-radius: 10px;" />
