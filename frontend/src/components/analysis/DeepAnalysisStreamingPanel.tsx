@@ -102,9 +102,36 @@ export function DeepAnalysisStreamingPanel({
       esRef.current = null;
     };
 
+    // Polling fallback: SSE /progress may return 404 for the thin deep-analysis
+    // route; poll /status every 3s so the UI doesn't get stuck if the pipeline
+    // finishes without ever sending a 'complete' SSE event.
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    pollTimer = setInterval(async () => {
+      try {
+        const s = await bbApi.getDeepAnalysisStatus(meetingId);
+        if (s.status === 'complete') {
+          const { output } = await bbApi.getDeepAnalysis(meetingId);
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          es.close();
+          esRef.current = null;
+          if (output) onComplete?.(output);
+        } else if (s.status === 'failed') {
+          const msg = s.message ?? 'Analysis failed';
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          es.close();
+          esRef.current = null;
+          setErrored(msg);
+          onError?.(msg);
+        }
+      } catch {
+        // transient; keep polling
+      }
+    }, 3000);
+
     return () => {
       es.close();
       esRef.current = null;
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, [meetingId, onComplete, onError]);
 
