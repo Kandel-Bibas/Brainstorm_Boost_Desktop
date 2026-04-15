@@ -799,11 +799,13 @@ async def diarize_status(meeting_id: str):
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
     audio_file = _find_audio_file(meeting.get("folder_path"))
+    sj = meeting.get("speakers_json")
+    speakers = sj.get("speakers") if isinstance(sj, dict) and "speakers" in sj else sj
     return {
         "meeting_id": meeting_id,
         "status": meeting.get("analysis_status") or "pending",
         "has_audio": audio_file is not None,
-        "speakers": meeting.get("speakers_json"),
+        "speakers": speakers,
         "mapping": meeting.get("speaker_mapping_json"),
     }
 
