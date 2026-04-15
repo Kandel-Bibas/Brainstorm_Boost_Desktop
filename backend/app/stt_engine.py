@@ -104,6 +104,29 @@ def format_as_utterances(aligned: list[dict]) -> list[dict]:
     return utterances
 
 
+def _ensure_wav_for_pyannote(file_path: Path) -> Path:
+    """Transcode arbitrary audio to 16kHz mono WAV so pyannote can read it
+    cleanly. Returns the original path if it's already a compatible WAV."""
+    import subprocess, shutil, tempfile
+    if file_path.suffix.lower() == ".wav":
+        return file_path
+    if not shutil.which("ffmpeg"):
+        logger.warning("ffmpeg not found; passing %s directly to pyannote", file_path)
+        return file_path
+    out = Path(tempfile.gettempdir()) / f"{file_path.stem}.pyannote.wav"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(file_path),
+             "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(out)],
+            check=True, capture_output=True,
+        )
+        logger.info("Transcoded %s → %s for pyannote", file_path.name, out)
+        return out
+    except subprocess.CalledProcessError as e:
+        logger.warning("ffmpeg transcode failed (%s); using original file", e.stderr[:200] if e.stderr else e)
+        return file_path
+
+
 def transcribe_file(file_path: Path, model_size: str = "medium") -> list[dict]:
     """Transcribe an audio file with speaker diarization."""
     model = _get_whisper_model(model_size)
@@ -117,10 +140,13 @@ def transcribe_file(file_path: Path, model_size: str = "medium") -> list[dict]:
             "text": seg.text,
         })
 
-    # Speaker diarization
+    # Speaker diarization. Pyannote is finicky about MP3/MP4 sample counts —
+    # transcode to 16kHz mono WAV first to avoid "resulted in N samples
+    # instead of the expected M" errors.
+    wav_path = _ensure_wav_for_pyannote(file_path)
     try:
         pipeline = _get_diarization_pipeline()
-        diarization = pipeline(str(file_path))
+        diarization = pipeline(str(wav_path))
         speaker_segments = []
         for turn, _, speaker in diarization.itertracks(yield_label=True):
             speaker_segments.append({

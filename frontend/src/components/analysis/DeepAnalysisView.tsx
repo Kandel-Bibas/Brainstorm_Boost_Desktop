@@ -255,7 +255,7 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
                         </span>
                       </div>
                     </div>
-                    {info.sample_texts.slice(0, 2).map((s, i) => (
+                    {(info.sample_texts ?? []).slice(0, 2).map((s, i) => (
                       <p
                         key={i}
                         className="mt-1 text-xs italic text-muted-foreground"
