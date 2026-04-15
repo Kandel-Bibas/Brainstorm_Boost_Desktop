@@ -8,7 +8,6 @@ import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateCon
 import { storageService } from '@/services/storageService';
 import { transcriptService } from '@/services/transcriptService';
 import Analytics from '@/lib/analytics';
-import { bbApi } from '@/lib/bb-api';
 
 type SummaryStatus = 'idle' | 'processing' | 'summarizing' | 'regenerating' | 'completed' | 'error';
 
@@ -266,15 +265,8 @@ export function useRecordingStop(
           console.log('   Transcripts:', freshTranscripts.length);
           console.log('   folder_path:', folderPath);
 
-          // Tier 2 auto-trigger: Deep Analysis runs in background for recorded meetings.
-          // Tier 1 (Meetily summary) runs in parallel on the meeting-details page.
-          // Uploaded transcripts never hit this path — they go through the import flow.
-          try {
-            await bbApi.triggerDeepAnalysis(meetingId);
-            console.log('🧠 Deep Analysis (Tier 2) triggered for', meetingId);
-          } catch (bbErr) {
-            console.warn('Failed to trigger deep analysis (non-fatal):', bbErr);
-          }
+          // Deep Analysis is now manual — user clicks "Start Deep Analysis"
+          // in the Deep Analysis tab when they want it to run.
 
           // Mark meeting as saved in IndexedDB (for recovery system)
           await markMeetingAsSaved();

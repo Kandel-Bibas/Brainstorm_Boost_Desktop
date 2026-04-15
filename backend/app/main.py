@@ -660,8 +660,17 @@ class SpeakerMappingRequest(BaseModel):
     mapping: dict  # e.g. {"SPEAKER_00": "Alice", "SPEAKER_01": "Bob"}
 
 
+class DeepAnalysisRequest(BaseModel):
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+
 @app.post("/api/deep-analysis/{meeting_id}")
-async def trigger_deep_analysis(meeting_id: str, background_tasks: BackgroundTasks):
+async def trigger_deep_analysis(
+    meeting_id: str,
+    background_tasks: BackgroundTasks,
+    request: DeepAnalysisRequest = DeepAnalysisRequest(),
+):
     """Kick off Tier-2 deep analysis in the background.
 
     This marks the meeting as `running` and delegates to the hybrid pipeline.
@@ -723,13 +732,17 @@ async def trigger_deep_analysis(meeting_id: str, background_tasks: BackgroundTas
                     ).fetchall()
                 raw_transcript = "\n".join(r[0] for r in rows if r[0])
 
-            # Pick an LLM provider. Pipeline currently supports "gemini"
-            # (cloud) or falls back to LM Studio / Ollama at http://localhost:1234.
+            # Pick an LLM provider. Request body wins, env var next, then env keys.
             import os as _os
-            provider = _os.environ.get("DEEP_ANALYSIS_PROVIDER")
+            provider = request.provider or _os.environ.get("DEEP_ANALYSIS_PROVIDER")
             if not provider and _os.environ.get("GOOGLE_API_KEY"):
                 provider = "gemini"
-            logger.info("Deep analysis for %s using provider=%s", meeting_id, provider or "lmstudio")
+            logger.info(
+                "Deep analysis for %s using provider=%s model=%s",
+                meeting_id, provider or "lmstudio", request.model or "(default)",
+            )
+            if request.model:
+                _os.environ["GEMINI_MODEL"] = request.model  # read by llm_client
 
             from hybrid_pipeline import run_hybrid_pipeline
             ai_output = run_hybrid_pipeline(meeting_id, raw_transcript, provider=provider)

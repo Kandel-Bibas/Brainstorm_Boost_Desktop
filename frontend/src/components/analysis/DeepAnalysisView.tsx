@@ -1,20 +1,23 @@
 'use client';
 
 /**
- * DeepAnalysisView — top-level container for the Tier 2 Deep Analysis feature.
- * Decides what to render based on backend state:
- *   - pending   → "Run Deep Analysis" button (manual trigger for uploads)
- *   - running   → <DeepAnalysisStreamingPanel /> (SSE fade-in)
- *   - complete  → <DeepAnalysisPanel /> (tabbed narrative)
- *   - failed    → error state + retry
- *
- * Designed to live alongside Meetily's existing Markdown <SummaryPanel /> as a
- * separate tab in MeetingDetails.
+ * DeepAnalysisView — manual-start Tier 2 Deep Analysis.
+ *   - pending   → provider/model picker + "Start Deep Analysis" button
+ *   - running   → <DeepAnalysisStreamingPanel />
+ *   - complete  → <DeepAnalysisPanel />
+ *   - failed    → error + retry
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { bbApi, type DeepAnalysisOutput } from '@/lib/bb-api';
 import { DeepAnalysisPanel } from './DeepAnalysisPanel';
 import { DeepAnalysisStreamingPanel } from './DeepAnalysisStreamingPanel';
@@ -23,21 +26,21 @@ type Phase = 'loading' | 'pending' | 'running' | 'complete' | 'failed';
 
 interface Props {
   meetingId: string;
-  provider?: string;
-  /** If true, automatically triggers analysis when status is 'pending'. */
-  autoStart?: boolean;
   onQuoteClick?: (quote: string) => void;
 }
 
-export function DeepAnalysisView({
-  meetingId,
-  provider,
-  autoStart = false,
-  onQuoteClick,
-}: Props) {
+const PROVIDER_MODELS: Record<string, string[]> = {
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+  ollama: ['qwen2.5:3b-instruct', 'llama3.2:3b', 'gemma3:1b'],
+  lmstudio: ['(uses loaded model)'],
+};
+
+export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [output, setOutput] = useState<DeepAnalysisOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [provider, setProvider] = useState<string>('gemini');
+  const [model, setModel] = useState<string>('gemini-2.5-flash');
 
   const refresh = useCallback(async () => {
     try {
@@ -64,30 +67,27 @@ export function DeepAnalysisView({
     refresh();
   }, [refresh]);
 
+  const handleProviderChange = (p: string) => {
+    setProvider(p);
+    const models = PROVIDER_MODELS[p];
+    if (models && models.length) setModel(models[0]);
+  };
+
   const handleRun = useCallback(async () => {
     setError(null);
     try {
-      await bbApi.triggerDeepAnalysis(meetingId, provider);
+      await bbApi.triggerDeepAnalysis(meetingId, provider, model);
       setPhase('running');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start analysis');
       setPhase('failed');
     }
-  }, [meetingId, provider]);
+  }, [meetingId, provider, model]);
 
-  useEffect(() => {
-    if (autoStart && phase === 'pending') {
-      handleRun();
-    }
-  }, [autoStart, phase, handleRun]);
-
-  const handleComplete = useCallback(
-    (out: DeepAnalysisOutput) => {
-      setOutput(out);
-      setPhase('complete');
-    },
-    []
-  );
+  const handleComplete = useCallback((out: DeepAnalysisOutput) => {
+    setOutput(out);
+    setPhase('complete');
+  }, []);
 
   if (phase === 'loading') {
     return (
@@ -98,9 +98,10 @@ export function DeepAnalysisView({
     );
   }
 
-  if (phase === 'pending') {
+  if (phase === 'pending' || phase === 'failed') {
+    const models = PROVIDER_MODELS[provider] ?? [];
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="flex h-full flex-col items-center justify-center gap-5 px-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
           <Sparkles className="size-5 text-primary" />
         </div>
@@ -109,13 +110,58 @@ export function DeepAnalysisView({
             Deep Analysis
           </h3>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            Run the hybrid extraction pipeline to get structured topics, next
-            steps and source-grounded details for this meeting.
+            Runs the hybrid extraction pipeline: classifier → entity extractor →
+            LLM → dedup. Produces ranked topics, next steps, and source-grounded
+            details.
           </p>
         </div>
+
+        <div className="flex w-full max-w-sm flex-col gap-3">
+          <div className="flex flex-col gap-1 text-left">
+            <label className="text-xs font-medium text-muted-foreground">
+              Provider
+            </label>
+            <Select value={provider} onValueChange={handleProviderChange}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="gemini">Gemini (cloud)</SelectItem>
+                <SelectItem value="ollama">Ollama (local)</SelectItem>
+                <SelectItem value="lmstudio">LM Studio (local)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1 text-left">
+            <label className="text-xs font-medium text-muted-foreground">
+              Model
+            </label>
+            <Select value={model} onValueChange={setModel}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {models.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {phase === 'failed' && error && (
+          <div className="flex max-w-sm items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-left text-xs text-destructive">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
         <Button onClick={handleRun} className="gap-1.5">
           <Sparkles className="size-4" />
-          Run Deep Analysis
+          {phase === 'failed' ? 'Try again' : 'Start Deep Analysis'}
         </Button>
       </div>
     );
@@ -131,20 +177,6 @@ export function DeepAnalysisView({
           setPhase('failed');
         }}
       />
-    );
-  }
-
-  if (phase === 'failed') {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <AlertCircle className="size-7 text-destructive" />
-        <p className="max-w-sm text-sm text-foreground">
-          {error ?? 'Something went wrong.'}
-        </p>
-        <Button variant="outline" onClick={handleRun}>
-          Try again
-        </Button>
-      </div>
     );
   }
 

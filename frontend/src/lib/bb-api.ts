@@ -81,13 +81,13 @@ async function jsonRequest<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const bbApi = {
   // ---- Deep Analysis (Tier 2) ----
-  triggerDeepAnalysis(meetingId: string, provider?: string) {
+  triggerDeepAnalysis(meetingId: string, provider?: string, model?: string) {
     return jsonRequest<{ meeting_id: string; status: string }>(
       `${BASE}/api/deep-analysis/${meetingId}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: provider ?? null }),
+        body: JSON.stringify({ provider: provider ?? null, model: model ?? null }),
       }
     );
   },

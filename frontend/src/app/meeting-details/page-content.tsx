@@ -285,10 +285,7 @@ export default function PageContent({
         />
             </TabsContent>
             <TabsContent value="analysis" className="flex-1 min-h-0 overflow-auto">
-              <DeepAnalysisView
-                meetingId={meeting.id}
-                autoStart={wasRecorded}
-              />
+              <DeepAnalysisView meetingId={meeting.id} />
             </TabsContent>
           </Tabs>
         </div>
