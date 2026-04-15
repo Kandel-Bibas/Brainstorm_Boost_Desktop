@@ -81,6 +81,23 @@ async function jsonRequest<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const bbApi = {
   // ---- Deep Analysis (Tier 2) ----
+  triggerDiarize(meetingId: string) {
+    return jsonRequest<{ meeting_id: string; status: string }>(
+      `${BASE}/api/diarize/${meetingId}`,
+      { method: 'POST' }
+    );
+  },
+
+  getDiarizeStatus(meetingId: string) {
+    return jsonRequest<{
+      meeting_id: string;
+      status: string;
+      has_audio: boolean;
+      speakers: Record<string, { utterance_count: number; sample_texts: string[] }> | null;
+      mapping: Record<string, string> | null;
+    }>(`${BASE}/api/diarize/${meetingId}/status`);
+  },
+
   triggerDeepAnalysis(meetingId: string, provider?: string, model?: string) {
     return jsonRequest<{ meeting_id: string; status: string }>(
       `${BASE}/api/deep-analysis/${meetingId}`,

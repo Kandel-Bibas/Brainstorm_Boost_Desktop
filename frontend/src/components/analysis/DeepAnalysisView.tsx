@@ -1,16 +1,30 @@
 'use client';
 
 /**
- * DeepAnalysisView — manual-start Tier 2 Deep Analysis.
- *   - pending   → provider/model picker + "Start Deep Analysis" button
- *   - running   → <DeepAnalysisStreamingPanel />
- *   - complete  → <DeepAnalysisPanel />
- *   - failed    → error + retry
+ * DeepAnalysisView — two-step flow:
+ *   Step 1: Identify speakers (pyannote diarization) + map SPEAKER_XX to names
+ *   Step 2: Run deep analysis with a speaker-labeled transcript
+ *
+ * States:
+ *   loading  → fetching meeting status
+ *   step1    → diarize + map names (skipped if no audio)
+ *   step2    → pick provider/model + start
+ *   running  → creeping progress bar
+ *   complete → render <DeepAnalysisPanel />
+ *   failed   → error + retry
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Loader2, Sparkles } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Loader2,
+  Sparkles,
+  UserRound,
+  Users,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -22,7 +36,14 @@ import { bbApi, type DeepAnalysisOutput } from '@/lib/bb-api';
 import { DeepAnalysisPanel } from './DeepAnalysisPanel';
 import { DeepAnalysisStreamingPanel } from './DeepAnalysisStreamingPanel';
 
-type Phase = 'loading' | 'pending' | 'running' | 'complete' | 'failed';
+type Phase =
+  | 'loading'
+  | 'step1'
+  | 'diarizing'
+  | 'step2'
+  | 'running'
+  | 'complete'
+  | 'failed';
 
 interface Props {
   meetingId: string;
@@ -35,27 +56,46 @@ const PROVIDER_MODELS: Record<string, string[]> = {
   lmstudio: ['(uses loaded model)'],
 };
 
+type SpeakerMap = Record<
+  string,
+  { utterance_count: number; sample_texts: string[] }
+>;
+
 export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [output, setOutput] = useState<DeepAnalysisOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hasAudio, setHasAudio] = useState(false);
+  const [speakers, setSpeakers] = useState<SpeakerMap | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [provider, setProvider] = useState<string>('gemini');
   const [model, setModel] = useState<string>('gemini-2.5-flash');
 
   const refresh = useCallback(async () => {
     try {
-      const status = await bbApi.getDeepAnalysisStatus(meetingId);
+      const status = await bbApi.getDiarizeStatus(meetingId);
+      setHasAudio(status.has_audio);
+      setSpeakers(status.speakers ?? null);
+      if (status.mapping) setNames(status.mapping);
+
       if (status.status === 'complete') {
         const { output: existing } = await bbApi.getDeepAnalysis(meetingId);
         setOutput(existing);
         setPhase('complete');
       } else if (status.status === 'running') {
         setPhase('running');
+      } else if (status.status === 'diarizing') {
+        setPhase('diarizing');
       } else if (status.status === 'failed') {
-        setError(status.message ?? 'Deep analysis failed.');
+        setError('Deep analysis failed.');
         setPhase('failed');
+      } else if (status.status === 'diarize_failed') {
+        setError('Speaker identification failed. Check HF_TOKEN.');
+        setPhase('step1');
+      } else if (status.status === 'diarized' || status.speakers) {
+        setPhase('step2');
       } else {
-        setPhase('pending');
+        setPhase('step1');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load status');
@@ -66,6 +106,35 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Poll while diarizing
+  useEffect(() => {
+    if (phase !== 'diarizing') return;
+    const t = setInterval(refresh, 3000);
+    return () => clearInterval(t);
+  }, [phase, refresh]);
+
+  const handleDiarize = useCallback(async () => {
+    setError(null);
+    try {
+      await bbApi.triggerDiarize(meetingId);
+      setPhase('diarizing');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start diarization');
+    }
+  }, [meetingId]);
+
+  const handleSaveNames = useCallback(async () => {
+    const mapping = Object.fromEntries(
+      Object.entries(names).filter(([, v]) => v.trim().length > 0)
+    );
+    if (Object.keys(mapping).length > 0) {
+      await bbApi.mapSpeakers(meetingId, mapping);
+    }
+    setPhase('step2');
+  }, [meetingId, names]);
+
+  const handleSkipDiarize = () => setPhase('step2');
 
   const handleProviderChange = (p: string) => {
     setProvider(p);
@@ -93,76 +162,197 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="size-6 animate-spin" />
-        <p className="text-sm">Loading deep analysis…</p>
+        <p className="text-sm">Loading…</p>
       </div>
     );
   }
 
-  if (phase === 'pending' || phase === 'failed') {
-    const models = PROVIDER_MODELS[provider] ?? [];
+  if (phase === 'step1') {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-5 px-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
-          <Sparkles className="size-5 text-primary" />
+          <Users className="size-5 text-primary" />
         </div>
         <div>
           <h3 className="text-base font-semibold text-foreground">
-            Deep Analysis
+            Step 1 — Identify speakers
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            Runs the hybrid extraction pipeline: classifier → entity extractor →
-            LLM → dedup. Produces ranked topics, next steps, and source-grounded
-            details.
+          <p className="mt-1 max-w-md text-sm text-muted-foreground">
+            {hasAudio
+              ? 'Run pyannote speaker diarization on the recording. Usually takes 30–90 seconds. After it finishes, you\'ll assign names to each speaker.'
+              : 'No audio file is attached to this meeting (uploaded transcript). You can skip diarization and run deep analysis directly.'}
           </p>
         </div>
 
-        <div className="flex w-full max-w-sm flex-col gap-3">
-          <div className="flex flex-col gap-1 text-left">
-            <label className="text-xs font-medium text-muted-foreground">
-              Provider
-            </label>
-            <Select value={provider} onValueChange={handleProviderChange}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="gemini">Gemini (cloud)</SelectItem>
-                <SelectItem value="ollama">Ollama (local)</SelectItem>
-                <SelectItem value="lmstudio">LM Studio (local)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-1 text-left">
-            <label className="text-xs font-medium text-muted-foreground">
-              Model
-            </label>
-            <Select value={model} onValueChange={setModel}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {models.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {phase === 'failed' && error && (
+        {error && (
           <div className="flex max-w-sm items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-left text-xs text-destructive">
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <Button onClick={handleRun} className="gap-1.5">
-          <Sparkles className="size-4" />
-          {phase === 'failed' ? 'Try again' : 'Start Deep Analysis'}
-        </Button>
+        <div className="flex gap-2">
+          {hasAudio && (
+            <Button onClick={handleDiarize} className="gap-1.5">
+              <Users className="size-4" />
+              Identify speakers
+            </Button>
+          )}
+          <Button variant="outline" onClick={handleSkipDiarize}>
+            Skip
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'diarizing') {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
+          <Loader2 className="size-5 animate-spin text-primary" />
+        </div>
+        <h3 className="text-base font-semibold text-foreground">
+          Identifying speakers…
+        </h3>
+        <p className="max-w-md text-sm text-muted-foreground">
+          Running pyannote on the audio. This usually takes 30–90 seconds for a
+          short meeting.
+        </p>
+      </div>
+    );
+  }
+
+  if (phase === 'step2') {
+    const models = PROVIDER_MODELS[provider] ?? [];
+    const speakerList = speakers ? Object.entries(speakers) : [];
+    return (
+      <div className="flex h-full flex-col gap-5 overflow-auto px-6 py-8">
+        {speakerList.length > 0 && (
+          <section className="mx-auto w-full max-w-lg">
+            <div className="mb-3 flex items-center gap-2">
+              <Users className="size-4 text-primary" />
+              <h3 className="text-sm font-semibold text-foreground">
+                Speakers detected
+              </h3>
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                {speakerList.length}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {speakerList
+                .sort(([, a], [, b]) => b.utterance_count - a.utterance_count)
+                .map(([label, info]) => (
+                  <div
+                    key={label}
+                    className="rounded-lg border border-border/60 bg-card p-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-medium text-muted-foreground">
+                        {label}{' '}
+                        <span className="text-[10px]">
+                          · {info.utterance_count} utterances
+                        </span>
+                      </div>
+                    </div>
+                    {info.sample_texts.slice(0, 2).map((s, i) => (
+                      <p
+                        key={i}
+                        className="mt-1 text-xs italic text-muted-foreground"
+                      >
+                        &ldquo;{s.slice(0, 140)}{s.length > 140 ? '…' : ''}&rdquo;
+                      </p>
+                    ))}
+                    <div className="mt-2 flex items-center gap-2">
+                      <UserRound className="size-3.5 text-muted-foreground" />
+                      <Input
+                        placeholder="Assign name (optional)"
+                        value={names[label] ?? ''}
+                        onChange={(e) =>
+                          setNames({ ...names, [label]: e.target.value })
+                        }
+                        className="h-8 text-sm"
+                      />
+                    </div>
+                  </div>
+                ))}
+            </div>
+            <div className="mt-2 flex justify-end">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={handleSaveNames}
+                className="gap-1.5 text-xs"
+              >
+                <Check className="size-3.5" />
+                Save names
+              </Button>
+            </div>
+          </section>
+        )}
+
+        <section className="mx-auto flex w-full max-w-lg flex-col items-center gap-4 rounded-lg border border-border/60 bg-card/50 p-6 text-center">
+          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
+            <Sparkles className="size-4 text-primary" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-foreground">
+              Step 2 — Deep Analysis
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Runs classifier → entity extractor → LLM to produce topics, next
+              steps, and source-grounded details.
+            </p>
+          </div>
+
+          <div className="flex w-full flex-col gap-3">
+            <div className="flex flex-col gap-1 text-left">
+              <label className="text-xs font-medium text-muted-foreground">
+                Provider
+              </label>
+              <Select value={provider} onValueChange={handleProviderChange}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="gemini">Gemini (cloud)</SelectItem>
+                  <SelectItem value="ollama">Ollama (local)</SelectItem>
+                  <SelectItem value="lmstudio">LM Studio (local)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1 text-left">
+              <label className="text-xs font-medium text-muted-foreground">
+                Model
+              </label>
+              <Select value={model} onValueChange={setModel}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {models.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {error && (
+            <div className="flex w-full items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-left text-xs text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <Button onClick={handleRun} className="gap-1.5">
+            <Sparkles className="size-4" />
+            Start Deep Analysis
+          </Button>
+        </section>
       </div>
     );
   }
@@ -177,6 +367,20 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
           setPhase('failed');
         }}
       />
+    );
+  }
+
+  if (phase === 'failed') {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+        <AlertCircle className="size-7 text-destructive" />
+        <p className="max-w-sm text-sm text-foreground">
+          {error ?? 'Something went wrong.'}
+        </p>
+        <Button variant="outline" onClick={() => setPhase('step2')}>
+          Try again
+        </Button>
+      </div>
     );
   }
 

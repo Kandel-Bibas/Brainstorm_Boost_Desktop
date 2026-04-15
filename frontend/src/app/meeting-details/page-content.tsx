@@ -151,36 +151,8 @@ export default function PageContent({
     Analytics.trackPageView('meeting_details');
   }, []);
 
-  // Poll deep-analysis status; open Speaker Mapping modal once when diarization
-  // has written speakers_json with >1 speaker. Only relevant for recordings.
-  useEffect(() => {
-    if (!wasRecorded || !meeting?.id || speakerModalShownForStatus) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const poll = async () => {
-      try {
-        const res = await bbApi.getSpeakers(meeting.id);
-        const speakers = res?.speakers || {};
-        if (!cancelled && Object.keys(speakers).length > 1) {
-          setSpeakerModalShownForStatus(true);
-          setSpeakerModalOpen(true);
-          return;
-        }
-      } catch {
-        // speakers_json not ready yet — keep polling
-      }
-      if (!cancelled) {
-        timer = setTimeout(poll, 5000);
-      }
-    };
-
-    poll();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [wasRecorded, meeting?.id, speakerModalShownForStatus]);
+  // Speaker mapping is now handled inline inside the Deep Analysis tab
+  // (Step 1 — Identify speakers). No background polling / modal.
 
   // Auto-generate summary when flag is set
   useEffect(() => {

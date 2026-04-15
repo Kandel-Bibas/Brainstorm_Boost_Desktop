@@ -665,6 +665,149 @@ class DeepAnalysisRequest(BaseModel):
     model: Optional[str] = None
 
 
+def _find_audio_file(folder_path: Optional[str]):
+    if not folder_path:
+        return None
+    from pathlib import Path as _Path
+    folder = _Path(folder_path)
+    for name in ("audio.mp4", "audio.wav", "audio.m4a", "audio.mp3"):
+        candidate = folder / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _build_speaker_labeled_transcript(meeting_id: str, meeting: dict) -> str:
+    """Build a transcript with speaker prefixes.
+
+    Priority:
+      1. speakers_json.utterances (from diarization) + speaker_mapping_json
+      2. Meetily's transcripts.speaker column if populated
+      3. Plain concatenation (no speakers)
+    """
+    import json as _json
+
+    speakers_json = meeting.get("speakers_json")
+    mapping_json = meeting.get("speaker_mapping_json") or {}
+    if isinstance(mapping_json, str):
+        try:
+            mapping_json = _json.loads(mapping_json)
+        except Exception:
+            mapping_json = {}
+
+    def _label(raw: str) -> str:
+        return mapping_json.get(raw, raw) if raw else "Unknown"
+
+    if isinstance(speakers_json, str):
+        try:
+            speakers_json = _json.loads(speakers_json)
+        except Exception:
+            speakers_json = None
+
+    utterances = None
+    if isinstance(speakers_json, dict):
+        utterances = speakers_json.get("utterances")
+
+    if utterances and isinstance(utterances, list):
+        lines = []
+        for u in utterances:
+            spk = _label(u.get("speaker") or "Unknown")
+            ts = u.get("timestamp") or ""
+            text = (u.get("text") or "").strip()
+            if not text:
+                continue
+            prefix = f"[{ts}] " if ts else ""
+            lines.append(f"{prefix}{spk}: {text}")
+        if lines:
+            return "\n".join(lines)
+
+    # Fallback: Meetily transcripts table. Use speaker column if present.
+    with bb_database.get_connection() as conn:
+        rows = conn.execute(
+            "SELECT transcript, speaker, timestamp FROM transcripts "
+            "WHERE meeting_id = ? ORDER BY timestamp",
+            (meeting_id,),
+        ).fetchall()
+    lines = []
+    for r in rows:
+        text = (r[0] or "").strip()
+        if not text:
+            continue
+        spk = _label(r[1] or "Unknown")
+        lines.append(f"{spk}: {text}" if spk and spk != "Unknown" else text)
+    if lines:
+        return "\n".join(lines)
+
+    return meeting.get("raw_transcript") or ""
+
+
+@app.post("/api/diarize/{meeting_id}")
+async def trigger_diarize(meeting_id: str, background_tasks: BackgroundTasks):
+    """Run pyannote diarization only. Saves speakers_json with per-speaker
+    summary AND the full timed utterances list used by deep-analysis."""
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+
+    audio_file = _find_audio_file(meeting.get("folder_path"))
+    if audio_file is None:
+        raise HTTPException(status_code=400, detail="No audio file found for this meeting")
+
+    # Reuse analysis_status column with a 'diarizing' value so frontend can poll.
+    bb_database.update_analysis_status(meeting_id, "diarizing")
+
+    def _run():
+        import json as _json
+        try:
+            from stt_engine import diarize_audio_file
+            logger.info("Diarizing %s for meeting %s", audio_file, meeting_id)
+            utterances = diarize_audio_file(audio_file)
+
+            speakers: dict[str, dict] = {}
+            for u in utterances:
+                label = u.get("speaker", "Unknown")
+                bucket = speakers.setdefault(
+                    label, {"utterance_count": 0, "sample_texts": []}
+                )
+                bucket["utterance_count"] += 1
+                if len(bucket["sample_texts"]) < 2 and u.get("text"):
+                    bucket["sample_texts"].append(u["text"])
+
+            payload = {
+                "speakers": speakers,
+                "utterances": utterances,
+            }
+            # Store as JSON string in speakers_json column (it holds either shape).
+            with bb_database.get_connection() as conn:
+                conn.execute(
+                    "UPDATE meetings SET speakers_json = ? WHERE id = ?",
+                    (_json.dumps(payload), meeting_id),
+                )
+                conn.commit()
+            bb_database.update_analysis_status(meeting_id, "diarized")
+        except Exception as e:
+            logger.exception("Diarization failed for %s: %s", meeting_id, e)
+            bb_database.update_analysis_status(meeting_id, "diarize_failed")
+
+    background_tasks.add_task(_run)
+    return {"meeting_id": meeting_id, "status": "diarizing"}
+
+
+@app.get("/api/diarize/{meeting_id}/status")
+async def diarize_status(meeting_id: str):
+    meeting = bb_database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    audio_file = _find_audio_file(meeting.get("folder_path"))
+    return {
+        "meeting_id": meeting_id,
+        "status": meeting.get("analysis_status") or "pending",
+        "has_audio": audio_file is not None,
+        "speakers": meeting.get("speakers_json"),
+        "mapping": meeting.get("speaker_mapping_json"),
+    }
+
+
 @app.post("/api/deep-analysis/{meeting_id}")
 async def trigger_deep_analysis(
     meeting_id: str,
@@ -685,52 +828,9 @@ async def trigger_deep_analysis(
 
     def _run():
         try:
-            # --- Bundled diarization (spec §Auto-Flow Wiring) -------------------
-            # If the meeting has an associated audio file (recorded meeting),
-            # run pyannote diarization first and persist to speakers_json.
-            # Uploaded transcripts skip this and go straight to the hybrid pipeline.
-            folder_path = meeting.get("folder_path")
-            audio_file = None
-            if folder_path:
-                from pathlib import Path as _Path
-                folder = _Path(folder_path)
-                # Meetily writes `audio.mp4`; fall back to common alternatives.
-                for name in ("audio.mp4", "audio.wav", "audio.m4a", "audio.mp3"):
-                    candidate = folder / name
-                    if candidate.exists():
-                        audio_file = candidate
-                        break
-
-            if audio_file is not None:
-                try:
-                    from stt_engine import diarize_audio_file
-                    logger.info("Running diarization on %s for meeting %s", audio_file, meeting_id)
-                    utterances = diarize_audio_file(audio_file)
-                    # Collapse utterances → speakers_json shape expected by
-                    # GET /api/speakers/{id} and SpeakerMappingModal.
-                    speakers: dict[str, dict] = {}
-                    for u in utterances:
-                        label = u.get("speaker", "Unknown")
-                        bucket = speakers.setdefault(
-                            label, {"utterance_count": 0, "sample_texts": []}
-                        )
-                        bucket["utterance_count"] += 1
-                        if len(bucket["sample_texts"]) < 2 and u.get("text"):
-                            bucket["sample_texts"].append(u["text"])
-                    bb_database.update_speakers(meeting_id, speakers)
-                except Exception:
-                    logger.exception("Diarization failed for %s (continuing without speakers)", meeting_id)
-
-            raw_transcript = meeting.get("raw_transcript") or ""
-            if not raw_transcript:
-                # Fall back to the Meetily transcripts table.
-                import sqlite3
-                with bb_database.get_connection() as conn:
-                    rows = conn.execute(
-                        "SELECT transcript FROM transcripts WHERE meeting_id = ? ORDER BY timestamp",
-                        (meeting_id,),
-                    ).fetchall()
-                raw_transcript = "\n".join(r[0] for r in rows if r[0])
+            # Deep analysis assumes diarization already ran (or was skipped).
+            # Build a speaker-labeled transcript so the LLM can attribute owners.
+            raw_transcript = _build_speaker_labeled_transcript(meeting_id, meeting)
 
             # Pick an LLM provider. Request body wins, env var next, then env keys.
             import os as _os
@@ -786,9 +886,14 @@ async def get_speakers(meeting_id: str):
     meeting = bb_database.get_meeting(meeting_id)
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
+    sj = meeting.get("speakers_json")
+    # speakers_json may be either the legacy per-speaker dict or the new
+    # {speakers, utterances} shape from /api/diarize. Always return the
+    # per-speaker dict to the frontend.
+    speakers = sj.get("speakers") if isinstance(sj, dict) and "speakers" in sj else sj
     return {
         "meeting_id": meeting_id,
-        "speakers": meeting.get("speakers_json"),
+        "speakers": speakers,
         "mapping": meeting.get("speaker_mapping_json"),
     }
 
