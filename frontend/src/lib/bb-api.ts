@@ -83,7 +83,12 @@ export const bbApi = {
   // ---- Deep Analysis (Tier 2) ----
   triggerDiarize(
     meetingId: string,
-    opts?: { num_speakers?: number; min_speakers?: number; max_speakers?: number },
+    opts?: {
+      provider?: 'local' | 'assemblyai';
+      num_speakers?: number;
+      min_speakers?: number;
+      max_speakers?: number;
+    },
   ) {
     return jsonRequest<{ meeting_id: string; status: string }>(
       `${BASE}/api/diarize/${meetingId}`,

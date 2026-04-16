@@ -69,6 +69,7 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   const [speakers, setSpeakers] = useState<SpeakerMap | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [numSpeakers, setNumSpeakers] = useState<string>('');
+  const [diarProvider, setDiarProvider] = useState<'local' | 'assemblyai'>('local');
   const [provider, setProvider] = useState<string>('gemini');
   const [model, setModel] = useState<string>('gemini-2.5-flash');
 
@@ -119,13 +120,16 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
     setError(null);
     try {
       const n = parseInt(numSpeakers, 10);
-      const opts = Number.isFinite(n) && n > 0 ? { num_speakers: n } : undefined;
+      const opts: Parameters<typeof bbApi.triggerDiarize>[1] = {
+        provider: diarProvider,
+      };
+      if (Number.isFinite(n) && n > 0) opts.num_speakers = n;
       await bbApi.triggerDiarize(meetingId, opts);
       setPhase('diarizing');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start diarization');
     }
-  }, [meetingId, numSpeakers]);
+  }, [meetingId, numSpeakers, diarProvider]);
 
   const handleSaveNames = useCallback(async () => {
     const mapping = Object.fromEntries(
@@ -188,19 +192,45 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
         </div>
 
         {hasAudio && (
-          <div className="flex w-full max-w-xs flex-col gap-1 text-left">
-            <label className="text-xs font-medium text-muted-foreground">
-              Expected number of speakers (optional, improves accuracy)
-            </label>
-            <Input
-              type="number"
-              min={1}
-              max={20}
-              placeholder="e.g. 5"
-              value={numSpeakers}
-              onChange={(e) => setNumSpeakers(e.target.value)}
-              className="h-9"
-            />
+          <div className="flex w-full max-w-xs flex-col gap-3 text-left">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-muted-foreground">
+                Diarization provider
+              </label>
+              <Select
+                value={diarProvider}
+                onValueChange={(v) => setDiarProvider(v as 'local' | 'assemblyai')}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="local">
+                    Local · pyannote (on-device, private)
+                  </SelectItem>
+                  <SelectItem value="assemblyai">
+                    Cloud · AssemblyAI Universal-3 (audio uploaded)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {diarProvider === 'local' && (
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Expected number of speakers (optional, improves accuracy)
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  placeholder="e.g. 5"
+                  value={numSpeakers}
+                  onChange={(e) => setNumSpeakers(e.target.value)}
+                  className="h-9"
+                />
+              </div>
+            )}
           </div>
         )}
 

@@ -742,6 +742,7 @@ def _build_speaker_labeled_transcript(meeting_id: str, meeting: dict) -> str:
 
 
 class DiarizeRequest(BaseModel):
+    provider: Optional[str] = None  # "local" (pyannote, default) | "assemblyai"
     num_speakers: Optional[int] = None
     min_speakers: Optional[int] = None
     max_speakers: Optional[int] = None
@@ -772,18 +773,23 @@ async def trigger_diarize(
     def _run():
         import json as _json
         try:
-            from stt_engine import diarize_audio_file
+            provider = (request.provider or "local").lower()
             logger.info(
-                "Diarizing %s for meeting %s (num=%s min=%s max=%s)",
-                audio_file, meeting_id,
+                "Diarizing %s for meeting %s via %s (num=%s min=%s max=%s)",
+                audio_file, meeting_id, provider,
                 request.num_speakers, request.min_speakers, request.max_speakers,
             )
-            utterances = diarize_audio_file(
-                audio_file,
-                num_speakers=request.num_speakers,
-                min_speakers=request.min_speakers,
-                max_speakers=request.max_speakers,
-            )
+            if provider == "assemblyai":
+                from assemblyai_engine import diarize_audio_file_cloud
+                utterances = diarize_audio_file_cloud(audio_file)
+            else:
+                from stt_engine import diarize_audio_file
+                utterances = diarize_audio_file(
+                    audio_file,
+                    num_speakers=request.num_speakers,
+                    min_speakers=request.min_speakers,
+                    max_speakers=request.max_speakers,
+                )
 
             speakers: dict[str, dict] = {}
             for u in utterances:

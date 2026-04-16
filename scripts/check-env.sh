@@ -34,6 +34,7 @@ LLM_KEYS=(
   "OPENAI_API_KEY|OpenAI API key"
   "GROQ_API_KEY|Groq API key"
   "OPENROUTER_API_KEY|OpenRouter API key"
+  "ASSEMBLYAI_API_KEY|AssemblyAI API key (cloud speaker diarization via Universal-3)"
 )
 
 declare -A COLLECTED
