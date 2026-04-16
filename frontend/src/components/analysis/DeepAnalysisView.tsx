@@ -92,7 +92,10 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
         setError('Deep analysis failed.');
         setPhase('failed');
       } else if (status.status === 'diarize_failed') {
-        setError('Speaker identification failed. Check HF_TOKEN.');
+        setError(
+          status.error ??
+            'Speaker identification failed. Check your provider API key or try the other provider.'
+        );
         setPhase('step1');
       } else if (status.status === 'diarized' || status.speakers) {
         setPhase('step2');

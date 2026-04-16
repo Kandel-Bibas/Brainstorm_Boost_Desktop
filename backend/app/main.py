@@ -748,6 +748,11 @@ class DiarizeRequest(BaseModel):
     max_speakers: Optional[int] = None
 
 
+# In-memory transient error store so the frontend can show a useful message
+# when diarization fails. Cleared on next successful run.
+DIARIZE_ERRORS: dict[str, str] = {}
+
+
 @app.post("/api/diarize/{meeting_id}")
 async def trigger_diarize(
     meeting_id: str,
@@ -812,9 +817,11 @@ async def trigger_diarize(
                     (_json.dumps(payload), meeting_id),
                 )
                 conn.commit()
+            DIARIZE_ERRORS.pop(meeting_id, None)
             bb_database.update_analysis_status(meeting_id, "diarized")
         except Exception as e:
             logger.exception("Diarization failed for %s: %s", meeting_id, e)
+            DIARIZE_ERRORS[meeting_id] = f"{type(e).__name__}: {e}"
             bb_database.update_analysis_status(meeting_id, "diarize_failed")
 
     background_tasks.add_task(_run)
@@ -835,6 +842,7 @@ async def diarize_status(meeting_id: str):
         "has_audio": audio_file is not None,
         "speakers": speakers,
         "mapping": meeting.get("speaker_mapping_json"),
+        "error": DIARIZE_ERRORS.get(meeting_id),
     }
 
 

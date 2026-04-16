@@ -107,6 +107,7 @@ export const bbApi = {
       has_audio: boolean;
       speakers: Record<string, { utterance_count: number; sample_texts: string[] }> | null;
       mapping: Record<string, string> | null;
+      error?: string | null;
     }>(`${BASE}/api/diarize/${meetingId}/status`);
   },
 
