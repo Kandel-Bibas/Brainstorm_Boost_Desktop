@@ -68,6 +68,7 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   const [hasAudio, setHasAudio] = useState(false);
   const [speakers, setSpeakers] = useState<SpeakerMap | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [numSpeakers, setNumSpeakers] = useState<string>('');
   const [provider, setProvider] = useState<string>('gemini');
   const [model, setModel] = useState<string>('gemini-2.5-flash');
 
@@ -117,12 +118,14 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   const handleDiarize = useCallback(async () => {
     setError(null);
     try {
-      await bbApi.triggerDiarize(meetingId);
+      const n = parseInt(numSpeakers, 10);
+      const opts = Number.isFinite(n) && n > 0 ? { num_speakers: n } : undefined;
+      await bbApi.triggerDiarize(meetingId, opts);
       setPhase('diarizing');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start diarization');
     }
-  }, [meetingId]);
+  }, [meetingId, numSpeakers]);
 
   const handleSaveNames = useCallback(async () => {
     const mapping = Object.fromEntries(
@@ -183,6 +186,23 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
               : 'No audio file is attached to this meeting (uploaded transcript). You can skip diarization and run deep analysis directly.'}
           </p>
         </div>
+
+        {hasAudio && (
+          <div className="flex w-full max-w-xs flex-col gap-1 text-left">
+            <label className="text-xs font-medium text-muted-foreground">
+              Expected number of speakers (optional, improves accuracy)
+            </label>
+            <Input
+              type="number"
+              min={1}
+              max={20}
+              placeholder="e.g. 5"
+              value={numSpeakers}
+              onChange={(e) => setNumSpeakers(e.target.value)}
+              className="h-9"
+            />
+          </div>
+        )}
 
         {error && (
           <div className="flex max-w-sm items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-left text-xs text-destructive">
@@ -277,7 +297,17 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
                   </div>
                 ))}
             </div>
-            <div className="mt-2 flex justify-end">
+            <div className="mt-2 flex items-center justify-end gap-2">
+              {hasAudio && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setPhase('step1')}
+                  className="gap-1.5 text-xs text-muted-foreground"
+                >
+                  Re-identify speakers
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"

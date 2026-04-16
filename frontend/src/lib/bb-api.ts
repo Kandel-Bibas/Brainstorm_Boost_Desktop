@@ -81,10 +81,17 @@ async function jsonRequest<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const bbApi = {
   // ---- Deep Analysis (Tier 2) ----
-  triggerDiarize(meetingId: string) {
+  triggerDiarize(
+    meetingId: string,
+    opts?: { num_speakers?: number; min_speakers?: number; max_speakers?: number },
+  ) {
     return jsonRequest<{ meeting_id: string; status: string }>(
       `${BASE}/api/diarize/${meetingId}`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts ?? {}),
+      }
     );
   },
 

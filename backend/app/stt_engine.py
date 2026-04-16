@@ -127,8 +127,18 @@ def _ensure_wav_for_pyannote(file_path: Path) -> Path:
         return file_path
 
 
-def transcribe_file(file_path: Path, model_size: str = "medium") -> list[dict]:
-    """Transcribe an audio file with speaker diarization."""
+def transcribe_file(
+    file_path: Path,
+    model_size: str = "medium",
+    num_speakers: int | None = None,
+    min_speakers: int | None = None,
+    max_speakers: int | None = None,
+) -> list[dict]:
+    """Transcribe an audio file with speaker diarization.
+
+    Pass `num_speakers` when you know the exact count — pyannote's default
+    clustering massively undersegments on short recordings without a hint.
+    """
     model = _get_whisper_model(model_size)
     segments, info = model.transcribe(str(file_path), beam_size=5)
 
@@ -146,7 +156,15 @@ def transcribe_file(file_path: Path, model_size: str = "medium") -> list[dict]:
     wav_path = _ensure_wav_for_pyannote(file_path)
     try:
         pipeline = _get_diarization_pipeline()
-        diarization = pipeline(str(wav_path))
+        pipe_kwargs = {}
+        if num_speakers:
+            pipe_kwargs["num_speakers"] = int(num_speakers)
+        else:
+            if min_speakers:
+                pipe_kwargs["min_speakers"] = int(min_speakers)
+            if max_speakers:
+                pipe_kwargs["max_speakers"] = int(max_speakers)
+        diarization = pipeline(str(wav_path), **pipe_kwargs)
         speaker_segments = []
         for turn, _, speaker in diarization.itertracks(yield_label=True):
             speaker_segments.append({
@@ -192,12 +210,23 @@ def transcribe_chunk(audio_bytes: bytes, model_size: str = "base") -> str:
         os.unlink(tmp.name)
 
 
-def diarize_audio_file(file_path: Path, model_size: str = "medium") -> list[dict]:
+def diarize_audio_file(
+    file_path: Path,
+    model_size: str = "medium",
+    num_speakers: int | None = None,
+    min_speakers: int | None = None,
+    max_speakers: int | None = None,
+) -> list[dict]:
     """Full transcription + diarization pass (same as transcribe_file).
 
     Intended for end-of-session processing where accuracy matters more than speed.
     """
-    return transcribe_file(file_path, model_size)
+    return transcribe_file(
+        file_path, model_size,
+        num_speakers=num_speakers,
+        min_speakers=min_speakers,
+        max_speakers=max_speakers,
+    )
 
 
 def unload_models():

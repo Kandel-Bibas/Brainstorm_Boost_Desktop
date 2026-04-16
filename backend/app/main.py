@@ -741,10 +741,23 @@ def _build_speaker_labeled_transcript(meeting_id: str, meeting: dict) -> str:
     return meeting.get("raw_transcript") or ""
 
 
+class DiarizeRequest(BaseModel):
+    num_speakers: Optional[int] = None
+    min_speakers: Optional[int] = None
+    max_speakers: Optional[int] = None
+
+
 @app.post("/api/diarize/{meeting_id}")
-async def trigger_diarize(meeting_id: str, background_tasks: BackgroundTasks):
+async def trigger_diarize(
+    meeting_id: str,
+    background_tasks: BackgroundTasks,
+    request: DiarizeRequest = DiarizeRequest(),
+):
     """Run pyannote diarization only. Saves speakers_json with per-speaker
-    summary AND the full timed utterances list used by deep-analysis."""
+    summary AND the full timed utterances list used by deep-analysis.
+
+    Pass num_speakers (or min/max) to guide clustering — pyannote undersegments
+    badly on short recordings without a hint."""
     meeting = bb_database.get_meeting(meeting_id)
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
@@ -760,8 +773,17 @@ async def trigger_diarize(meeting_id: str, background_tasks: BackgroundTasks):
         import json as _json
         try:
             from stt_engine import diarize_audio_file
-            logger.info("Diarizing %s for meeting %s", audio_file, meeting_id)
-            utterances = diarize_audio_file(audio_file)
+            logger.info(
+                "Diarizing %s for meeting %s (num=%s min=%s max=%s)",
+                audio_file, meeting_id,
+                request.num_speakers, request.min_speakers, request.max_speakers,
+            )
+            utterances = diarize_audio_file(
+                audio_file,
+                num_speakers=request.num_speakers,
+                min_speakers=request.min_speakers,
+                max_speakers=request.max_speakers,
+            )
 
             speakers: dict[str, dict] = {}
             for u in utterances:
