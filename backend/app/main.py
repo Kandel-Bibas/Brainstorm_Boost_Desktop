@@ -938,12 +938,56 @@ async def get_speakers(meeting_id: str):
 
 @app.post("/api/speakers/{meeting_id}/map")
 async def map_speakers(meeting_id: str, request: SpeakerMappingRequest):
-    """Persist the moderator's SPEAKER_XX -> real-name mapping."""
+    """Persist the SPEAKER_XX -> real-name mapping AND rewrite Meetily's
+    transcripts table using the diarized utterances so the transcript pane
+    shows labeled text everywhere."""
+    import json as _json
+    import uuid
     meeting = bb_database.get_meeting(meeting_id)
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
     bb_database.update_speaker_mapping(meeting_id, request.mapping)
-    return {"meeting_id": meeting_id, "mapping": request.mapping}
+
+    # Regenerate Meetily's transcripts rows from our diarized utterances.
+    sj = meeting.get("speakers_json")
+    utterances = sj.get("utterances") if isinstance(sj, dict) else None
+    rewrote = 0
+    if utterances:
+        def _label(raw: str) -> str:
+            return request.mapping.get(raw, raw) if raw else "Unknown"
+
+        from datetime import datetime, timezone
+        base_iso = datetime.now(timezone.utc).isoformat()
+        with bb_database.get_connection() as conn:
+            conn.execute(
+                "DELETE FROM transcripts WHERE meeting_id = ?", (meeting_id,)
+            )
+            for u in utterances:
+                text = (u.get("text") or "").strip()
+                if not text:
+                    continue
+                speaker = _label(u.get("speaker") or "Unknown")
+                start = float(u.get("start") or 0.0)
+                end = float(u.get("end") or start)
+                conn.execute(
+                    "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, "
+                    "audio_start_time, audio_end_time, duration, speaker) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        f"transcript-{uuid.uuid4()}",
+                        meeting_id,
+                        text,
+                        base_iso,
+                        start,
+                        end,
+                        max(0.0, end - start),
+                        speaker,
+                    ),
+                )
+                rewrote += 1
+            conn.commit()
+
+    return {"meeting_id": meeting_id, "mapping": request.mapping, "rewrote": rewrote}
 
 
 @app.on_event("shutdown")

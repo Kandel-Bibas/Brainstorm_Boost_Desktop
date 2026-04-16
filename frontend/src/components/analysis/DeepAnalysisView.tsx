@@ -134,14 +134,26 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
     }
   }, [meetingId, numSpeakers, diarProvider]);
 
+  const [saving, setSaving] = useState(false);
   const handleSaveNames = useCallback(async () => {
     const mapping = Object.fromEntries(
       Object.entries(names).filter(([, v]) => v.trim().length > 0)
     );
-    if (Object.keys(mapping).length > 0) {
-      await bbApi.mapSpeakers(meetingId, mapping);
+    if (Object.keys(mapping).length === 0) {
+      setPhase('step2');
+      return;
     }
-    setPhase('step2');
+    setSaving(true);
+    try {
+      await bbApi.mapSpeakers(meetingId, mapping);
+      // Rewriting the transcripts table changes what the left panel shows;
+      // hard reload is the cleanest way to pick that up since transcript
+      // state lives in multiple hooks/contexts.
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save names');
+      setSaving(false);
+    }
   }, [meetingId, names]);
 
   const handleSkipDiarize = () => setPhase('step2');
@@ -343,12 +355,16 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
               )}
               <Button
                 size="sm"
-                variant="ghost"
                 onClick={handleSaveNames}
+                disabled={saving}
                 className="gap-1.5 text-xs"
               >
-                <Check className="size-3.5" />
-                Save names
+                {saving ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Check className="size-3.5" />
+                )}
+                {saving ? 'Saving…' : 'Save names & apply to transcript'}
               </Button>
             </div>
           </section>
