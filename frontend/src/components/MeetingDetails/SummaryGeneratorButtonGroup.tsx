@@ -10,6 +10,7 @@ import {
 import { VisuallyHidden } from "@/components/ui/visually-hidden"
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sparkles, Settings, Loader2, Square } from 'lucide-react';
 import Analytics from '@/lib/analytics';
 import { invoke } from '@tauri-apps/api/core';
@@ -311,7 +312,27 @@ export function SummaryGeneratorButtonGroup({
         </DialogContent>
       </Dialog>
 
-      {/* Template selector dropdown removed — single hard-coded template (fork trim). */}
+      {/* Template selector dropdown */}
+      {availableTemplates.length > 1 && (
+        <Select
+          value={selectedTemplate}
+          onValueChange={(v) => {
+            const t = availableTemplates.find((x) => x.id === v);
+            if (t) onTemplateSelect(t.id, t.name);
+          }}
+        >
+          <SelectTrigger className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {availableTemplates.map((t) => (
+              <SelectItem key={t.id} value={t.id}>
+                {t.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
     </ButtonGroup>
   );
 }
