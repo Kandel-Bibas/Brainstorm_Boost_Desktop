@@ -10,6 +10,40 @@ const BASE =
   (typeof process !== 'undefined' && (process as any).env?.NEXT_PUBLIC_BB_API_BASE) ||
   'http://localhost:5167';
 
+export interface Decision {
+  id: string;
+  description: string;
+  decision_type: 'explicit' | 'emergent';
+  made_by: string;
+  ratified_by: string;
+  confidence: 'high' | 'medium' | 'low';
+  confidence_rationale: string;
+  source_quote: string | null;
+  source_timestamp?: number | null;
+}
+
+export interface ActionItem {
+  id: string;
+  task: string;
+  owner: string;
+  deadline: string | null;
+  commitment_type: 'volunteered' | 'assigned' | 'coordination';
+  depends_on: string[];
+  confidence: 'high' | 'medium' | 'low';
+  confidence_rationale: string;
+  source_quote: string | null;
+  source_timestamp?: number | null;
+}
+
+export interface OpenRisk {
+  id: string;
+  description: string;
+  raised_by: string;
+  severity: 'high' | 'medium' | 'low';
+  source_quote: string | null;
+  source_timestamp?: number | null;
+}
+
 export interface DeepAnalysisOutput {
   meeting_metadata: {
     title: string;
@@ -17,18 +51,17 @@ export interface DeepAnalysisOutput {
     participants: string[];
     duration_estimate: string | null;
   };
+  decisions: Decision[];
+  action_items: ActionItem[];
+  open_risks: OpenRisk[];
+  state_of_direction?: string;
+  trust_flags: string[];
+
+  // Legacy fields — kept readable so old analyses still render.
   summary?: string;
   topics?: Array<{ title: string; summary: string }>;
-  next_steps?: Array<{
-    owner: string;
-    action_label: string;
-    description: string;
-    deadline?: string | null;
-    source_quote?: string;
-    quote_verified?: boolean;
-  }>;
-  details?: Array<{ title: string; content: string; timestamp?: string }>;
-  trust_flags?: string[];
+  next_steps?: unknown[];
+  details?: unknown[];
 }
 
 export interface DeepAnalysisStatus {
