@@ -1,8 +1,9 @@
 use crate::whisper_engine::{ModelInfo, WhisperEngine};
 use std::sync::{Arc, Mutex};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{command, Emitter, Manager, AppHandle, Runtime};
 use crate::config::WHISPER_MODEL_CATALOG;
+use serde::Serialize;
 
 // Global whisper engine
 pub static WHISPER_ENGINE: Mutex<Option<Arc<WhisperEngine>>> = Mutex::new(None);
@@ -558,4 +559,79 @@ pub async fn open_models_folder() -> Result<(), String> {
 
     log::info!("Opened models folder: {}", folder_path);
     Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InstalledModel {
+    pub name: String,
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub path: PathBuf,
+}
+
+pub fn list_models_in_dir(dir: &Path) -> Vec<InstalledModel> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(fname) = path.file_name().and_then(|s| s.to_str()) else { continue };
+        if !fname.starts_with("ggml-") || !fname.ends_with(".bin") { continue }
+
+        let name = fname
+            .trim_start_matches("ggml-")
+            .trim_end_matches(".bin")
+            .to_string();
+        let size = entry.metadata().ok().map(|m| m.len()).unwrap_or(0);
+        out.push(InstalledModel {
+            name,
+            file_name: fname.to_string(),
+            size_bytes: size,
+            path: path.clone(),
+        });
+    }
+    out
+}
+
+#[command]
+pub async fn list_installed_whisper_models<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Vec<InstalledModel>, String> {
+    let app_data = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    let models_dir = app_data.join("models");
+    Ok(list_models_in_dir(&models_dir))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_list_models_empty_dir() {
+        let dir = tempdir().unwrap();
+        let models = list_models_in_dir(dir.path());
+        assert!(models.is_empty());
+    }
+
+    #[test]
+    fn test_list_models_finds_ggml_files() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("ggml-large-v3.bin"), b"x").unwrap();
+        fs::write(dir.path().join("ggml-base.en.bin"), b"x").unwrap();
+        fs::write(dir.path().join("readme.txt"), b"x").unwrap();
+
+        let mut models = list_models_in_dir(dir.path());
+        models.sort_by(|a, b| a.name.cmp(&b.name));
+
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].name, "base.en");
+        assert_eq!(models[1].name, "large-v3");
+    }
 }
