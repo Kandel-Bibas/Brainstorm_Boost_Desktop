@@ -2,9 +2,10 @@
 
 import { Transcript, TranscriptSegmentData } from '@/types';
 import { TranscriptView } from '@/components/TranscriptView';
-import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
+import { VirtualizedTranscriptView, type VirtualTranscriptHandle } from '@/components/VirtualizedTranscriptView';
 import { TranscriptButtonGroup } from './TranscriptButtonGroup';
-import { useMemo } from 'react';
+import { useMemo, forwardRef, useImperativeHandle, useRef } from 'react';
+import { matchQuoteToTranscript, type MatchResult } from '@/lib/transcript-match';
 
 interface TranscriptPanelProps {
   transcripts: Transcript[];
@@ -30,7 +31,12 @@ interface TranscriptPanelProps {
   onRefetchTranscripts?: () => Promise<void>;
 }
 
-export function TranscriptPanel({
+export interface TranscriptPanelHandle {
+  scrollToQuote(quote: string, timestampHint?: number | null): MatchResult;
+}
+
+export const TranscriptPanel = forwardRef<TranscriptPanelHandle, TranscriptPanelProps>(
+function TranscriptPanel({
   transcripts,
   customPrompt,
   onPromptChange,
@@ -48,7 +54,33 @@ export function TranscriptPanel({
   meetingId,
   meetingFolderPath,
   onRefetchTranscripts,
-}: TranscriptPanelProps) {
+}: TranscriptPanelProps, ref) {
+  const virtualRef = useRef<VirtualTranscriptHandle>(null);
+
+  // Expose scrollToQuote method via imperative handle
+  useImperativeHandle(ref, () => ({
+    scrollToQuote(quote, timestampHint) {
+      // Map transcripts to segments for matching
+      const segments = (transcripts ?? []).map((t) => ({
+        id: t.id,
+        start: t.audio_start_time ?? 0,
+        end: t.audio_end_time ?? 0,
+        text: t.text ?? '',
+        words: undefined, // Words not available from basic Transcript type
+      }));
+
+      // Match quote to transcript
+      const result = matchQuoteToTranscript(quote, segments, timestampHint);
+
+      // Scroll to matched segment if found
+      if (result.segmentId != null) {
+        virtualRef.current?.scrollToSegmentId(result.segmentId, result.wordRange);
+      }
+
+      return result;
+    },
+  }), [transcripts]);
+
   // Convert transcripts to segments if pagination is not used but we want virtualization
   const convertedSegments = useMemo(() => {
     if (usePagination && segments) {
@@ -81,6 +113,7 @@ export function TranscriptPanel({
       {/* Transcript content - use virtualized view for better performance */}
       <div className="flex-1 overflow-hidden pb-4">
         <VirtualizedTranscriptView
+          ref={virtualRef}
           segments={convertedSegments}
           isRecording={isRecording}
           isPaused={false}
@@ -111,3 +144,4 @@ export function TranscriptPanel({
     </div>
   );
 }
+);

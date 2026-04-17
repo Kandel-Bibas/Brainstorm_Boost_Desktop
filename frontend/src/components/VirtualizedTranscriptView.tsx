@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
+import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
@@ -34,6 +34,13 @@ export interface VirtualizedTranscriptViewProps {
     totalCount?: number;
     loadedCount?: number;
     onLoadMore?: () => void;
+}
+
+export interface VirtualTranscriptHandle {
+    scrollToSegmentId(
+        id: string | number,
+        wordRange?: { startIdx: number; endIdx: number } | null,
+    ): void;
 }
 
 // Threshold for enabling virtualization (below this, use simple rendering)
@@ -82,7 +89,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
     return (
-        <div id={`segment-${id}`} className="mb-3">
+        <div id={`segment-${id}`} data-segment-id={id} className="mb-3">
             <div className="flex items-start gap-2">
                 <Tooltip>
                     <TooltipTrigger>
@@ -110,7 +117,8 @@ const TranscriptSegment = memo(function TranscriptSegment({
     );
 });
 
-export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps> = ({
+export const VirtualizedTranscriptView = forwardRef<VirtualTranscriptHandle, VirtualizedTranscriptViewProps>(
+function VirtualizedTranscriptView({
     segments,
     isRecording = false,
     isPaused = false,
@@ -124,7 +132,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     totalCount = 0,
     loadedCount = 0,
     onLoadMore,
-}) => {
+}, ref) {
     // Create scroll ref first - shared between virtualizer and auto-scroll hook
     const scrollRef = useRef<HTMLDivElement>(null);
     // Ref for infinite scroll trigger element
@@ -145,6 +153,40 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
             });
         },
     });
+
+    // Expose scrollToSegmentId method via imperative handle
+    useImperativeHandle(ref, () => ({
+        scrollToSegmentId(id, wordRange) {
+            const idx = segments.findIndex((s) => String(s.id) === String(id));
+            if (idx < 0) return;
+
+            // Scroll to the segment
+            virtualizer.scrollToIndex(idx, { align: 'center', behavior: 'smooth' });
+
+            // After scroll completes, apply pulse animation
+            setTimeout(() => {
+                const node = document.querySelector<HTMLElement>(`[data-segment-id="${id}"]`);
+                if (!node) return;
+
+                if (wordRange) {
+                    // Highlight specific words (not implemented in simple rendering)
+                    for (let i = wordRange.startIdx; i <= wordRange.endIdx; i++) {
+                        const w = node.querySelector<HTMLElement>(`[data-word-idx="${i}"]`);
+                        if (w) w.classList.add('quote-pulse');
+                    }
+                } else {
+                    // Highlight entire segment
+                    node.classList.add('quote-pulse');
+                }
+
+                // Remove pulse after animation completes
+                setTimeout(() => {
+                    node.classList.remove('quote-pulse');
+                    node.querySelectorAll('.quote-pulse').forEach((el) => el.classList.remove('quote-pulse'));
+                }, 2800);
+            }, 300);
+        },
+    }), [segments, virtualizer]);
 
     // Custom hook for auto-scrolling (supports both virtualized and non-virtualized)
     useAutoScroll({
@@ -391,4 +433,5 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
             </div>
         </div>
     );
-};
+}
+);
