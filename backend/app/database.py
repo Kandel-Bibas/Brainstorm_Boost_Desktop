@@ -80,6 +80,8 @@ _MEETING_EXTENSION_COLUMNS = [
     ("ai_output_json", "TEXT"),
     ("verified_output_json", "TEXT"),
     ("status", "TEXT"),
+    # WhisperX improvements
+    ("template_id", "TEXT DEFAULT 'standard_meeting'"),
 ]
 
 
@@ -186,6 +188,17 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_graph_edges_source ON graph_edges(source_node_id);
             CREATE INDEX IF NOT EXISTS idx_graph_edges_target ON graph_edges(target_node_id);
             CREATE INDEX IF NOT EXISTS idx_graph_edges_meeting ON graph_edges(meeting_id);
+            CREATE TABLE IF NOT EXISTS transcript_words (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                segment_id INTEGER NOT NULL,
+                meeting_id TEXT NOT NULL,
+                word TEXT NOT NULL,
+                start_ms INTEGER NOT NULL,
+                end_ms INTEGER NOT NULL,
+                FOREIGN KEY (segment_id) REFERENCES transcripts(id) ON DELETE CASCADE,
+                FOREIGN KEY (meeting_id) REFERENCES meetings(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_transcript_words_segment ON transcript_words(segment_id);
             """
         )
         conn.commit()
