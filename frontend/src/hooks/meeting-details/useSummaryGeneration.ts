@@ -81,6 +81,44 @@ export function useSummaryGeneration({
 
       console.log('Processing transcript with template:', selectedTemplate);
 
+      // Load full template details and build template prompt
+      let templatePrompt = '';
+      try {
+        interface TemplateSection {
+          title: string;
+          instruction: string;
+          format: 'paragraph' | 'list';
+          item_format?: string;
+        }
+
+        interface TemplateDetails {
+          name: string;
+          description: string;
+          sections: TemplateSection[];
+        }
+
+        const template = await invokeTauri<TemplateDetails>(
+          'api_get_template_details',
+          { id: selectedTemplate }
+        );
+
+        templatePrompt = template.sections
+          .map((s) => {
+            const header = `## ${s.title}`;
+            const fmt = s.format === 'list' ? '\nFormat: bullet list.' : '\nFormat: paragraph.';
+            const item = s.item_format ? `\nItem format: ${s.item_format}` : '';
+            return `${header}\nInstruction: ${s.instruction}${fmt}${item}`;
+          })
+          .join('\n\n');
+
+        console.log('Loaded template prompt:', templatePrompt);
+      } catch (err) {
+        console.warn('Failed to load template details, proceeding without:', err);
+      }
+
+      // Merge template prompt with custom prompt
+      const mergedPrompt = [templatePrompt, customPrompt].filter(Boolean).join('\n\n');
+
       // Calculate time since recording
       const timeSinceRecording = (Date.now() - new Date(meeting.created_at).getTime()) / 60000; // minutes
 
@@ -111,7 +149,7 @@ export function useSummaryGeneration({
         meetingId: meeting.id,
         chunkSize: 40000,
         overlap: 1000,
-        customPrompt: customPrompt,
+        customPrompt: mergedPrompt,
         templateId: selectedTemplate,
       }) as any;
 
