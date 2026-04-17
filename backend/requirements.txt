@@ -37,3 +37,15 @@ numpy>=1.24.0
 # Testing
 pytest>=8.0
 pytest-asyncio>=0.23.0
+
+# Apple Silicon MLX Whisper for batch transcription (imports + backfill)
+# Feature-detected at runtime; install is no-op on non-Apple hardware.
+mlx-whisper>=0.4.0; platform_system == "Darwin" and platform_machine == "arm64"
+
+# WhisperX forced-alignment (word-level timestamps).
+# Note: whisperx pulls a lot of ML deps; keep isolated under lazy import.
+whisperx>=3.1.1
+
+# Fuzzy string matching for quote-to-transcript alignment on the backend
+# (frontend uses fuse.js). Used in unit tests to generate fixtures.
+rapidfuzz>=3.5.0
