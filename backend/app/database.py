@@ -623,3 +623,36 @@ def delete_meeting_graph(meeting_id: str):
     with get_connection() as conn:
         conn.execute("DELETE FROM graph_edges WHERE meeting_id = ?", (meeting_id,))
         conn.execute("DELETE FROM graph_nodes WHERE meeting_id = ?", (meeting_id,))
+
+
+# --------------------------------------------------------------------------- #
+# transcript_words / audio backfill helpers
+# --------------------------------------------------------------------------- #
+
+def get_meeting_audio_path(meeting_id: str) -> str | None:
+    """Look up the recorded audio file path for a meeting.
+
+    Returns the folder_path from the meetings table, or None if not found.
+    """
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT folder_path FROM meetings WHERE id = ?", (meeting_id,)
+        ).fetchone()
+    return row[0] if row else None
+
+
+def save_transcript_words(meeting_id: str, words: list[dict]):
+    """Persist word-level timestamps for a meeting.
+
+    All words tied to sentinel segment_id=0; frontend matches by timestamp range.
+
+    Args:
+        meeting_id: The meeting ID to associate words with.
+        words: List of dicts with keys 'word', 'start_ms', 'end_ms'.
+    """
+    with get_connection() as conn:
+        conn.executemany(
+            "INSERT INTO transcript_words (segment_id, meeting_id, word, start_ms, end_ms) "
+            "VALUES (0, ?, ?, ?, ?)",
+            [(meeting_id, w["word"], w["start_ms"], w["end_ms"]) for w in words],
+        )
