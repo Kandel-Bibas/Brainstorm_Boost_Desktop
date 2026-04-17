@@ -58,6 +58,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   const [isValidatingModel, setIsValidatingModel] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
   const [deviceError, setDeviceError] = useState<{ title: string, message: string } | null>(null);
+  const [hasModels, setHasModels] = useState(true); // optimistic
 
   const currentTime = 0;
   const duration = 0;
@@ -81,6 +82,12 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
       }
     };
     checkTauri();
+  }, []);
+
+  useEffect(() => {
+    invoke<Array<{ name: string }>>('list_installed_whisper_models')
+      .then((list) => setHasModels(list.length > 0))
+      .catch(() => setHasModels(false));
   }, []);
 
   const handleStartRecording = useCallback(async () => {
@@ -396,8 +403,8 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                             Analytics.trackButtonClick('start_recording', 'recording_controls');
                             handleStartRecording();
                           }}
-                          disabled={isStarting || isProcessing || isRecordingDisabled || isValidatingModel}
-                          className={`w-12 h-12 flex items-center justify-center ${isStarting || isProcessing || isValidatingModel ? 'bg-gray-400' : 'bg-red-500 hover:bg-red-600'
+                          disabled={isStarting || isProcessing || isRecordingDisabled || isValidatingModel || (!hasModels && !isRecording)}
+                          className={`w-12 h-12 flex items-center justify-center ${isStarting || isProcessing || isValidatingModel || (!hasModels && !isRecording) ? 'bg-gray-400' : 'bg-red-500 hover:bg-red-600'
                             } rounded-full text-white transition-colors relative`}
                         >
                           {isValidatingModel ? (
@@ -408,7 +415,11 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                         </button>
                       </TooltipTrigger>
                       <TooltipContent>
-                        <p>Start recording</p>
+                        {!hasModels && !isRecording ? (
+                          <p>No Whisper models installed. Open Settings to download one.</p>
+                        ) : (
+                          <p>Start recording</p>
+                        )}
                       </TooltipContent>
                     </Tooltip>
                   ) : (
