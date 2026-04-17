@@ -1,10 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FolderOpen } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { DeviceSelection, SelectedDevices } from '@/components/DeviceSelection';
 import Analytics from '@/lib/analytics';
 import { toast } from 'sonner';
+import { loadSttPrefs, saveSttPrefs, SttPrefs } from '@/lib/stt-prefs';
+import { COMMON_LANGUAGES } from '@/constants/whisper-languages';
 
 export interface RecordingPreferences {
   save_folder: string;
@@ -29,6 +33,8 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showRecordingNotification, setShowRecordingNotification] = useState(true);
+  const [sttPrefs, setSttPrefs] = useState<SttPrefs | null>(null);
+  const [installedModels, setInstalledModels] = useState<string[]>([]);
 
   // Load recording preferences on component mount
   useEffect(() => {
@@ -66,6 +72,14 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
       }
     };
     loadNotificationPref();
+  }, []);
+
+  // Load STT preferences and installed models
+  useEffect(() => {
+    loadSttPrefs().then(setSttPrefs);
+    invoke<Array<{ name: string }>>('list_installed_whisper_models')
+      .then((list) => setInstalledModels(list.map((m) => m.name)))
+      .catch(() => setInstalledModels([]));
   }, []);
 
   const handleAutoSaveToggle = async (enabled: boolean) => {
@@ -247,6 +261,80 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
           </div>
         </div>
       </div>
+
+      {sttPrefs && (
+        <section className="space-y-4 border-t pt-6">
+          <h3 className="text-lg font-medium">Model selection</h3>
+
+          <div className="flex items-center justify-between">
+            <div>
+              <Label className="text-sm font-medium">
+                Always ask model selection before recording
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                When off, recording starts immediately with your default model.
+              </p>
+            </div>
+            <Switch
+              checked={sttPrefs.alwaysAsk}
+              onCheckedChange={async (v) => {
+                setSttPrefs({ ...sttPrefs, alwaysAsk: v });
+                await saveSttPrefs({ alwaysAsk: v });
+              }}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label>Default model</Label>
+            <Select
+              value={sttPrefs.defaultModel}
+              onValueChange={async (v) => {
+                setSttPrefs({ ...sttPrefs, defaultModel: v });
+                await saveSttPrefs({ defaultModel: v });
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {installedModels.length === 0 ? (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                    No models installed yet
+                  </div>
+                ) : (
+                  installedModels.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Default language</Label>
+            <Select
+              value={sttPrefs.defaultLanguage}
+              onValueChange={async (v) => {
+                setSttPrefs({ ...sttPrefs, defaultLanguage: v });
+                await saveSttPrefs({ defaultLanguage: v });
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMMON_LANGUAGES.map((l) => (
+                  <SelectItem key={l.code} value={l.code}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
