@@ -21,6 +21,7 @@ bb_database.init_db()
 from routes.analyze import router as analyze_router
 from routes.chat import router as chat_router
 from routes.query import router as query_router
+from routes.transcribe import router as transcribe_router, align_router
 
 # Load environment variables
 load_dotenv()
@@ -66,9 +67,14 @@ app.add_middleware(
 #   GET  /api/analyze/{id}/progress  — SSE progress for deep analysis
 #   POST /api/chat                   — Chat across meetings
 #   POST /api/query                  — Semantic search across meetings
+#   POST /api/transcribe/whisperx    — Start WhisperX transcription job
+#   GET  /api/transcribe/whisperx/{job_id} — Get transcription job status
+#   POST /api/align/{meeting_id}     — Start alignment backfill job
 app.include_router(analyze_router)
 app.include_router(chat_router)
 app.include_router(query_router)
+app.include_router(transcribe_router)
+app.include_router(align_router)
 
 # Global database manager instance for meeting management endpoints
 db = DatabaseManager()
