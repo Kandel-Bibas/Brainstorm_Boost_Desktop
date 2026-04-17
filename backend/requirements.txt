@@ -49,3 +49,7 @@ whisperx>=3.1.1
 # Fuzzy string matching for quote-to-transcript alignment on the backend
 # (frontend uses fuse.js). Used in unit tests to generate fixtures.
 rapidfuzz>=3.5.0
+
+# Open-source speaker diarization (no HF token required)
+# Verify exact package name from https://github.com/revdotcom/reverb
+reverb-diarize>=0.1.0
