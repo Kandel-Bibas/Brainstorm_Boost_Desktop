@@ -1,5 +1,5 @@
  {
-      "name": "Psychiatric Session Note (SOAP + AI Hybrid)",
+      "name": "Therapy Session",
       "description": "AI-assisted psychiatric progress note template based on SOAP, with clinical metadata and AI summary.",
       "sections": [
         {
