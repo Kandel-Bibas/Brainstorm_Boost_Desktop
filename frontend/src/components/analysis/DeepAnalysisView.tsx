@@ -47,7 +47,7 @@ type Phase =
 
 interface Props {
   meetingId: string;
-  onQuoteClick?: (quote: string) => void;
+  onQuoteClick?: (quote: string, ts?: number | null) => void;
 }
 
 const PROVIDER_MODELS: Record<string, string[]> = {
@@ -464,7 +464,7 @@ export function DeepAnalysisView({ meetingId, onQuoteClick }: Props) {
   }
 
   if (output) {
-    return <DeepAnalysisPanel output={output} onQuoteClick={onQuoteClick} />;
+    return <DeepAnalysisPanel output={output} onQuoteClick={onQuoteClick ?? (() => {})} />;
   }
 
   return (

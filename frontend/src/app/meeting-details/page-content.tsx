@@ -1,12 +1,12 @@
 "use client";
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Summary, SummaryResponse } from '@/types';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import Analytics from '@/lib/analytics';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
-import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
+import { TranscriptPanel, type TranscriptPanelHandle } from '@/components/MeetingDetails/TranscriptPanel';
 import { SummaryPanel } from '@/components/MeetingDetails/SummaryPanel';
 import { ModelConfig } from '@/components/ModelSettingsModal';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -72,6 +72,17 @@ export default function PageContent({
 
   // Ref to store the modal open function from SummaryGeneratorButtonGroup
   const openModelSettingsRef = useRef<(() => void) | null>(null);
+
+  // Ref to TranscriptPanel for quote clicking
+  const transcriptRef = useRef<TranscriptPanelHandle>(null);
+
+  // Handle quote click from deep analysis
+  const handleQuoteClick = useCallback((quote: string, ts?: number | null) => {
+    const result = transcriptRef.current?.scrollToQuote(quote, ts);
+    if (!result || result.confidence === 'none') {
+      toast.error("Couldn't locate this quote in the transcript");
+    }
+  }, []);
 
   // Sidebar context
   const { serverAddress } = useSidebar();
@@ -187,6 +198,7 @@ export default function PageContent({
     >
       <div className="flex flex-1 overflow-hidden">
         <TranscriptPanel
+          ref={transcriptRef}
           transcripts={meetingData.transcripts}
           customPrompt={customPrompt}
           onPromptChange={setCustomPrompt}
@@ -257,7 +269,7 @@ export default function PageContent({
         />
             </TabsContent>
             <TabsContent value="analysis" className="flex-1 min-h-0 overflow-auto">
-              <DeepAnalysisView meetingId={meeting.id} />
+              <DeepAnalysisView meetingId={meeting.id} onQuoteClick={handleQuoteClick} />
             </TabsContent>
           </Tabs>
         </div>
