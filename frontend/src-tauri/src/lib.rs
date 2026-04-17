@@ -85,13 +85,17 @@ async fn start_recording<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>,
+    model_name: Option<String>,
+    language: Option<String>,
 ) -> Result<(), String> {
     log_info!("🔥 CALLED start_recording with meeting: {:?}", meeting_name);
     log_info!(
-        "📋 Backend received parameters - mic: {:?}, system: {:?}, meeting: {:?}",
+        "📋 Backend received parameters - mic: {:?}, system: {:?}, meeting: {:?}, model: {:?}, language: {:?}",
         mic_device_name,
         system_device_name,
-        meeting_name
+        meeting_name,
+        model_name,
+        language
     );
 
     if is_recording().await {

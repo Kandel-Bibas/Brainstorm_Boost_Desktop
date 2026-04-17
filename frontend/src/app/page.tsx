@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { RecordingControls } from '@/components/RecordingControls';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -21,17 +21,22 @@ import { TranscriptRecovery } from '@/components/TranscriptRecovery';
 import { indexedDBService } from '@/services/indexedDBService';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
+import { SttModelPickerModal, ModelPickerResult } from '@/components/recording/SttModelPickerModal';
+import { useSttSession } from '@/contexts/SttSessionContext';
+import { loadSttPrefs } from '@/lib/stt-prefs';
 
 export default function Home() {
   // Local page state (not moved to contexts)
   const [isRecording, setIsRecordingState] = useState(false);
   const [barHeights, setBarHeights] = useState(['58%', '76%', '58%']);
   const [showRecoveryDialog, setShowRecoveryDialog] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // Use contexts for state management
   const { meetingTitle } = useTranscripts();
   const { transcriptModelConfig, selectedDevices } = useConfig();
   const recordingState = useRecordingState();
+  const session = useSttSession();
 
   // Extract status from global state
   const { status, isStopping, isProcessing, isSaving } = recordingState;
@@ -48,6 +53,25 @@ export default function Home() {
     setIsRecordingState,
     setIsRecordingDisabled
   );
+
+  // Handle record button click with STT picker logic
+  const onRecordClicked = useCallback(async () => {
+    const prefs = await loadSttPrefs();
+    if (!prefs.alwaysAsk || session.remembered) {
+      const model = session.remembered?.model ?? prefs.defaultModel;
+      const language = session.remembered?.language ?? prefs.defaultLanguage;
+      await handleRecordingStart({ model, language });
+      return;
+    }
+    setPickerOpen(true);
+  }, [session.remembered, handleRecordingStart]);
+
+  // Handle STT picker confirmation
+  const onPickerConfirm = useCallback(async (r: ModelPickerResult) => {
+    setPickerOpen(false);
+    if (r.remember) session.remember(r.model, r.language);
+    await handleRecordingStart({ model: r.model, language: r.language });
+  }, [session, handleRecordingStart]);
 
   // Recovery hook
   const {
@@ -235,7 +259,7 @@ export default function Home() {
                     <RecordingControls
                       isRecording={recordingState.isRecording}
                       onRecordingStop={(callApi = true) => handleRecordingStop(callApi)}
-                      onRecordingStart={handleRecordingStart}
+                      onRecordingStart={onRecordClicked}
                       onTranscriptReceived={() => { }} // Not actually used by RecordingControls
                       onStopInitiated={() => setIsStopping(true)}
                       barHeights={barHeights}
@@ -258,6 +282,13 @@ export default function Home() {
           isProcessing={status === RecordingStatus.PROCESSING_TRANSCRIPTS && !recordingState.isRecording}
           isSaving={status === RecordingStatus.SAVING}
           sidebarCollapsed={sidebarCollapsed}
+        />
+
+        {/* STT Model Picker Modal */}
+        <SttModelPickerModal
+          open={pickerOpen}
+          onCancel={() => setPickerOpen(false)}
+          onConfirm={onPickerConfirm}
         />
       </div>
     </motion.div>

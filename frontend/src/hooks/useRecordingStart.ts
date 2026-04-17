@@ -9,8 +9,13 @@ import Analytics from '@/lib/analytics';
 import { showRecordingNotification } from '@/lib/recordingNotification';
 import { toast } from 'sonner';
 
+export interface RecordingStartArgs {
+  model: string;
+  language: string;
+}
+
 interface UseRecordingStartReturn {
-  handleRecordingStart: () => Promise<void>;
+  handleRecordingStart: (args: RecordingStartArgs) => Promise<void>;
   isAutoStarting: boolean;
 }
 
@@ -80,9 +85,10 @@ export function useRecordingStart(
   }, []);
 
   // Handle manual recording start (from button click)
-  const handleRecordingStart = useCallback(async () => {
+  const handleRecordingStart = useCallback(async (args: RecordingStartArgs) => {
     try {
       console.log('handleRecordingStart called - checking Parakeet model status');
+      console.log('STT args received:', { model: args.model, language: args.language });
 
       // Check if Parakeet transcription model is ready before starting
       const parakeetReady = await checkParakeetReady();
