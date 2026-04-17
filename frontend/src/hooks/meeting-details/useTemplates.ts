@@ -1,33 +1,31 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'sonner';
+import Analytics from '@/lib/analytics';
 
-// NOTE: Summary template picker removed (per fork trimming).
-// We hard-code a single general template. The hook keeps the same shape so
-// callers continue to compile, but the picker UI has been removed.
-
-const DEFAULT_TEMPLATE_ID = 'standard_meeting';
-const DEFAULT_TEMPLATE_NAME = 'Standard Meeting';
-const DEFAULT_TEMPLATE_DESCRIPTION = 'General-purpose meeting summary template.';
+interface TemplateMeta {
+  id: string;
+  name: string;
+  description: string;
+}
 
 export function useTemplates() {
-  // Expose a single-element list so any residual UI that filters on it renders
-  // nothing (we filter on length > 1 now) — but keep it available for logging.
-  const availableTemplates: Array<{ id: string; name: string; description: string }> = [
-    {
-      id: DEFAULT_TEMPLATE_ID,
-      name: DEFAULT_TEMPLATE_NAME,
-      description: DEFAULT_TEMPLATE_DESCRIPTION,
-    },
-  ];
+  const [availableTemplates, setAvailableTemplates] = useState<TemplateMeta[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('standard_meeting');
 
-  const selectedTemplate = DEFAULT_TEMPLATE_ID;
-
-  const handleTemplateSelection = useCallback((_templateId: string, _templateName: string) => {
-    // no-op: template picker removed
+  useEffect(() => {
+    invoke<TemplateMeta[]>('api_list_templates')
+      .then(setAvailableTemplates)
+      .catch((err) => console.error('Failed to list templates:', err));
   }, []);
 
-  return {
-    availableTemplates,
-    selectedTemplate,
-    handleTemplateSelection,
-  };
+  const handleTemplateSelection = useCallback((templateId: string, templateName: string) => {
+    setSelectedTemplate(templateId);
+    toast.success('Template selected', {
+      description: `Using "${templateName}" for summary generation.`,
+    });
+    Analytics.trackFeatureUsed('template_selected');
+  }, []);
+
+  return { availableTemplates, selectedTemplate, handleTemplateSelection };
 }
