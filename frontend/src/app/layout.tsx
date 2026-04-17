@@ -24,6 +24,7 @@ import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcess
 import { ImportAudioDialog, ImportDropOverlay } from '@/components/ImportAudio'
 import { ImportDialogProvider } from '@/contexts/ImportDialogContext'
 import { isAudioExtension, getAudioFormatsDisplayList } from '@/constants/audioFormats'
+import { SttSessionProvider } from '@/contexts/SttSessionContext'
 
 
 const sourceSans3 = Source_Sans_3({
@@ -234,6 +235,7 @@ export default function RootLayout({
       <body className={`${sourceSans3.variable} font-sans antialiased`}>
         <RecordingStateProvider>
             <TranscriptProvider>
+              <SttSessionProvider>
               <ConfigProvider>
                 <OllamaDownloadProvider>
                   <OnboardingProvider>
@@ -270,6 +272,7 @@ export default function RootLayout({
 
                 </OllamaDownloadProvider>
               </ConfigProvider>
+              </SttSessionProvider>
             </TranscriptProvider>
           </RecordingStateProvider>
 
