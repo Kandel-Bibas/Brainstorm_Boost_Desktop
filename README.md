@@ -1,271 +1,203 @@
+<div align="center">
+
 # Brainstorm Boost Desktop
 
-Brainstorm Boost turns meeting transcripts into ranked topics, action items, decisions, and speaker-attributed insights — designed for moderators and facilitators running group-thinking sessions who need usable output with minimal curation. Runs privately on-device.
+**Turn meeting & brainstorm transcripts into ranked topics, action items, decisions, and speaker-attributed insights — privately, on your own machine.**
 
-Based on **Meetily** (MIT) by Zackriya Solutions — see the upstream attribution below.
-
----
-
-<div align="center" style="border-bottom: none">
-    <h1>
-        <img src="docs/Meetily-6.png" style="border-radius: 10px;" />
-        <br>
-        Privacy-First AI Meeting Assistant
-    </h1>
-    <a href="https://trendshift.io/repositories/13272" target="_blank"><img src="https://trendshift.io/api/badge/repositories/13272" alt="Zackriya-Solutions%2Fmeeting-minutes | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-    <br>
-    <br>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases/"><img src="https://img.shields.io/badge/Pre_Release-Link-brightgreen" alt="Pre-Release"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/zackriya-solutions/meeting-minutes?style=flat">
-</a>
- <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"> <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/zackriya-solutions/meeting-minutes/total?style=plastic"> </a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img src="https://img.shields.io/badge/Supported_OS-macOS,_Windows-white" alt="Supported OS"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img alt="GitHub Tag" src="https://img.shields.io/github/v/tag/zackriya-solutions/meeting-minutes?include_prereleases&color=yellow">
-</a>
-    <br>
-    <h3>
-    <br>
-    Open Source • Privacy-First • Enterprise-Ready
-    </h3>
-    <p align="center">
-    Get latest <a href="https://www.zackriya.com/meetily-subscribe/"><b>Product updates</b></a> <br><br>
-    <a href="https://meetily.ai"><b>Website</b></a> •
-    <a href="https://www.linkedin.com/company/106363062/"><b>LinkedIn</b></a> •
-    <a href="https://discord.gg/crRymMQBFH"><b>Meetily Discord</b></a> •
-    <a href="https://discord.com/invite/vCFJvN4BwJ"><b>Privacy-First AI</b></a> •
-    <a href="https://www.reddit.com/r/meetily/"><b>Reddit</b></a>
-</p>
-    <p align="center">
-
-A privacy-first AI meeting assistant that captures, transcribes, and summarizes meetings entirely on your infrastructure. Built by expert AI engineers passionate about data sovereignty and open source solutions. Perfect for enterprises that need advanced meeting intelligence without compromising on privacy, compliance, or control.
-
-</p>
-
-<p align="center">
-    <img src="docs/meetily_demo.gif" width="650" alt="Meetily Demo" />
-    <br>
-    <a href="https://youtu.be/6FnhSC_eSz8">View full Demo Video</a>
-</p>
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
+![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB?logo=tauri&logoColor=white)
+![Frontend](https://img.shields.io/badge/frontend-Next.js%2014-black?logo=next.js)
+![Backend](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi&logoColor=white)
+![Privacy](https://img.shields.io/badge/privacy-local--first-success)
 
 </div>
 
 ---
 
-> **🎉 New: Meetily PRO Available** - Looking for enhanced accuracy and advanced features? Check out our professional-grade solution with custom summary templates, advanced exports (PDF, DOCX), auto-meeting detection, built-in GDPR compliance, and many more. **This Community Edition remains forever free & open source**. [Learn more about PRO →](https://meetily.ai/pro/)
+Brainstorm Boost is a desktop app for **moderators and facilitators** who run group-thinking sessions and need usable output with minimal curation. It captures a meeting, transcribes it locally, identifies who said what, and then extracts the parts that matter — the decisions, the action items, the open risks, and the topics worth revisiting — each linked back to the exact moment in the transcript.
 
----
+Transcription and audio processing run **entirely on your device**. Cloud LLMs are optional and only used for analysis if you explicitly configure a provider.
 
-<details>
-<summary>Table of Contents</summary>
+> **Built on [Meetily](https://github.com/Zackriya-Solutions/meeting-minutes) (MIT)** by Zackriya Solutions. Brainstorm Boost adds a structured-insight pipeline (deep analysis, diarization options, summary templates, word-level transcript navigation). See [Built on / Attribution](#built-on--attribution).
 
-- [Introduction](#introduction)
-- [Why Meetily?](#why-meetily)
+## Table of Contents
+
 - [Features](#features)
-- [Installation](#installation)
-- [Key Features in Action](#key-features-in-action)
-- [System Architecture](#system-architecture)
-- [For Developers](#for-developers)
-- [Meetily PRO](#meetily-pro)
-- [Contributing](#contributing)
+- [How It Works](#how-it-works)
+- [Quick Start](#quick-start)
+- [Configuration](#configuration)
+- [Architecture](#architecture)
+- [Project Layout](#project-layout)
+- [Development](#development)
+- [Privacy](#privacy)
+- [Built on / Attribution](#built-on--attribution)
 - [License](#license)
-
-</details>
-
-## Introduction
-
-Meetily is a privacy-first AI meeting assistant that runs entirely on your local machine. It captures your meetings, transcribes them in real-time, and generates summaries, all without sending any data to the cloud. This makes it the perfect solution for professionals and enterprises who need to maintain complete control over their sensitive information.
-
-## Why Meetily?
-
-While there are many meeting transcription tools available, this solution stands out by offering:
-
-- **Privacy First:** All processing happens locally on your device.
-- **Cost-Effective:** Uses open-source AI models instead of expensive APIs.
-- **Flexible:** Works offline and supports multiple meeting platforms.
-- **Customizable:** Self-host and modify for your specific needs.
-
-<details>
-<summary>The Privacy Problem</summary>
-
-Meeting AI tools create significant privacy and compliance risks across all sectors:
-
-- **$4.4M average cost per data breach** (IBM 2024)
-- **€5.88 billion in GDPR fines** issued by 2025
-- **400+ unlawful recording cases** filed in California this year
-
-Whether you're a defense consultant, enterprise executive, legal professional, or healthcare provider, your sensitive discussions shouldn't live on servers you don't control. Cloud meeting tools promise convenience but deliver privacy nightmares with unclear data storage practices and potential unauthorized access.
-
-**Meetily solves this:** Complete data sovereignty on your infrastructure, zero vendor lock-in, and full control over your sensitive conversations.
-
-</details>
 
 ## Features
 
-- **Local First:** All processing is done on your machine. No data ever leaves your computer.
-- **Real-time Transcription:** Get a live transcript of your meeting as it happens.
-- **AI-Powered Summaries:** Generate summaries of your meetings using powerful language models.
-- **Multi-Platform:** Works on macOS, Windows, and Linux.
-- **Open Source:** Meetily is open source and free to use.
-- **Flexible AI Provider Support:** Choose from Ollama (local), Claude, Groq, OpenRouter, or use your own OpenAI-compatible endpoint.
+- **Local-first transcription** — speech-to-text runs on-device via [`whisper.cpp`](https://github.com/ggerganov/whisper.cpp), with GPU acceleration (Metal on Apple Silicon; CUDA / Vulkan elsewhere). No audio leaves your machine for transcription.
+- **Speaker diarization, your choice of engine** — pluggable diarizer with automatic fallback:
+  - **Reverb** — open-source, no token required (the friction-free default).
+  - **pyannote** — local, requires a free HuggingFace token.
+  - **AssemblyAI** — optional cloud diarization (Universal-3).
+- **Deep Analysis** — extracts **decisions, action items, and open risks** as expandable cards. Every item links to its source quote; click a citation and the transcript scrolls to (and highlights) the matching segment.
+- **Word-level transcript navigation** — when WhisperX alignment is present, citations resolve to exact words; otherwise it falls back to chunk-level fuzzy matching.
+- **Summary templates** — built-in templates for common formats: standard meeting, daily standup, project sync, retrospective, sales/client call, and therapy session.
+- **Rich-text editing** — summaries render and edit in a [BlockNote](https://www.blocknotejs.org/) editor.
+- **Import & re-transcribe** — bring in existing audio files and transcribe them with a model/language of your choosing (WhisperX batch pipeline; MLX-accelerated on Apple Silicon, `faster-whisper` fallback elsewhere).
+- **Flexible LLM providers** — Ollama (local), Google Gemini, Anthropic Claude, OpenAI (or any OpenAI-compatible endpoint), Groq, and OpenRouter.
+- **RAG chat & query** — index a meeting and ask questions against its transcript.
+- **Professional audio capture** — records microphone and system audio simultaneously with RMS-based ducking and clipping prevention.
 
-## Installation
+## How It Works
 
-### 🪟 **Windows**
-
-1. Download the latest `x64-setup.exe` from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
-2. Run the installer
-
-### 🍎 **macOS**
-
-1. Download `meetily_0.3.0_aarch64.dmg` from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
-2. Open the downloaded `.dmg` file
-3. Drag **Meetily** to your Applications folder
-4. Open **Meetily** from Applications folder
-
-### 🐧 **Linux**
-
-Build from source following our detailed guides:
-
-- [Building on Linux](docs/building_in_linux.md)
-- [General Build Instructions](docs/BUILDING.md)
-
-**Quick start:**
-
-```bash
-git clone https://github.com/Zackriya-Solutions/meeting-minutes
-cd meeting-minutes/frontend
-pnpm install
-./build-gpu.sh
+```
+                  ┌──────────────────────── Desktop App (Tauri) ─────────────────────────┐
+  Mic + System    │                                                                       │
+  Audio  ───────► │  Rust audio pipeline  ──►  whisper.cpp (local STT, GPU-accelerated)   │
+                  │        │                              │                                │
+                  │        │                              ▼                                │
+                  │        │                     Next.js UI (transcript, editor, panels)   │
+                  └────────┼──────────────────────────────┼───────────────────────────────┘
+                           │ HTTP / WebSocket              │ HTTP
+                           ▼                               ▼
+                  ┌──────────────────────── Backend (FastAPI) ───────────────────────────┐
+                  │  SQLite (meetings, transcripts, words)                                 │
+                  │  Diarization (Reverb / pyannote / AssemblyAI)                          │
+                  │  Deep Analysis pipeline (SetFit + GLiNER + LLM)                        │
+                  │  Summaries & RAG chat (Ollama / Gemini / Claude / OpenAI / …)          │
+                  └────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Key Features in Action
+The desktop app is self-contained for recording and transcription. The FastAPI backend handles persistence, diarization, structured analysis, and LLM features. See [`docs/architecture.md`](docs/architecture.md) for detail.
 
-### 🎯 Local Transcription
+## Quick Start
 
-Transcribe meetings entirely on your device using **Whisper** or **Parakeet** models. No cloud required.
+> **Primary supported path is macOS (Apple Silicon recommended).** Windows and Linux are supported via the per-component build scripts and the [build docs](docs/BUILDING.md) — see [Other platforms](#other-platforms).
 
-<p align="center">
-    <img src="docs/home.png" width="650" style="border-radius: 10px;" alt="Meetily Demo" />
-</p>
+### Prerequisites (macOS)
 
-### 📥 Import & Enhance `Beta`
+| Tool | Notes |
+|------|-------|
+| **Rust** (stable) | `rustup` — the `make` target offers to install it. |
+| **Node.js + pnpm** | `brew install node && npm install -g pnpm` |
+| **Python 3.11–3.13** | **Not 3.14** — it lacks prebuilt ML wheels. `brew install python@3.12` |
+| **ffmpeg** | `brew install ffmpeg` (the setup checks for it). |
+| **Full Xcode** | Required to build ScreenCaptureKit (system-audio capture). Command Line Tools alone are not enough. |
 
-Import existing audio files to generate transcripts, or enhance to re-transcribe any recorded meeting with a different model or language, all processed locally.
+Brainstorm Boost also needs **microphone** and **screen-recording** permissions (the latter for system-audio capture on macOS 13+).
 
-> Contributed by [Jeremi Joslin](https://github.com/jeremi), improved by [Vishnu P S](https://github.com/p-s-vishnu) and [Mohammed Safvan](https://github.com/mohammedsafvan)
+### One-time setup + run
 
-<p align="center">
-    <img src="docs/meetily-export.gif" width="650" style="border-radius: 10px;" alt="Import and Enhance" />
-</p>
+```bash
+git clone https://github.com/Kandel-Bibas/Brainstorm_Boost_Desktop.git
+cd Brainstorm_Boost_Desktop
 
-### 🤖 AI-Powered Summaries
+make setup     # interactive: API keys, Python venv, deps, models, pnpm install, whisper build
+make dev       # runs whisper server + FastAPI backend + Tauri app together
+```
 
-Generate meeting summaries with your choice of AI provider. **Ollama** (local) is recommended, with support for Claude, Groq, OpenRouter, and OpenAI.
+`make setup` walks you through the required environment variables (see [Configuration](#configuration)). Run `make help` to see every target:
 
-<p align="center">
-    <img src="docs/summary.png" width="650" style="border-radius: 10px;" alt="Summary generation" />
-</p>
+```
+make setup         one-time: env keys, venv, deps, models, pnpm, whisper
+make dev           run whisper + backend + frontend together
+make check-env     re-run the interactive env-var prompts
+make dev-whisper   whisper server only   (port 8178)
+make dev-backend   FastAPI only          (port 5167)
+make dev-frontend  Tauri app only
+make stop          kill whisper + backend processes
+make clean         remove venv, node_modules, whisper build
+```
 
-<p align="center">
-    <img src="docs/editor1.png" width="650" style="border-radius: 10px;" alt="Editor Summary generation" />
-</p>
+### Service endpoints (dev)
 
-### 🔒 Privacy-First Design
+| Service | URL |
+|---------|-----|
+| Whisper server | http://localhost:8178 |
+| Backend API | http://localhost:5167 (docs at `/docs`) |
+| Frontend dev server | http://localhost:3118 |
 
-All data stays on your machine. Transcription models, recordings, and transcripts are stored locally.
+### Other platforms
 
-<p align="center">
-    <img src="docs/settings.png" width="650" style="border-radius: 10px;" alt="Local Transcription and storage" />
-</p>
+The `make` workflow targets macOS. On **Windows** and **Linux**, build each component directly:
 
-### 🌐 Custom OpenAI Endpoint Support
+- Frontend / desktop app: see [`frontend/README.md`](frontend/README.md) and `frontend/build-gpu.sh` / `frontend/build-gpu.bat`.
+- Backend + whisper: see [`backend/README.md`](backend/README.md) (`build_whisper.sh` / `build_whisper.cmd`, then `clean_start_backend.sh` / `start_with_output.ps1`).
+- Detailed guides: [`docs/BUILDING.md`](docs/BUILDING.md), [`docs/building_in_linux.md`](docs/building_in_linux.md), [`docs/GPU_ACCELERATION.md`](docs/GPU_ACCELERATION.md).
 
-Use your own OpenAI-compatible endpoint for AI summaries. Perfect for organizations with custom AI infrastructure or preferred providers.
+## Configuration
 
-<p align="center">
-    <img src="docs/custom.png" width="650" style="border-radius: 10px;" alt="Custom OpenAI Endpoint Configuration" />
-</p>
+Backend configuration lives in `backend/.env` (git-ignored — **never commit real keys**). Create it interactively with `make check-env`, or copy the template:
 
-### 🎙️ Professional Audio Mixing
+```bash
+cp backend/.env.example backend/.env
+```
 
-Capture microphone and system audio simultaneously with intelligent ducking and clipping prevention.
+| Variable | Required? | Purpose |
+|----------|-----------|---------|
+| `HF_TOKEN` | For pyannote diarization | HuggingFace token — [hf.co/settings/tokens](https://hf.co/settings/tokens). Not needed if you use the Reverb or AssemblyAI diarizers. |
+| `ASSEMBLYAI_API_KEY` | Optional | Cloud diarization via Universal-3. |
+| `GOOGLE_API_KEY` | One LLM key required* | Google Gemini (used by the deep-analysis pipeline). |
+| `ANTHROPIC_API_KEY` | One LLM key required* | Anthropic Claude. |
+| `OPENAI_API_KEY` | One LLM key required* | OpenAI / any OpenAI-compatible endpoint. |
+| `GROQ_API_KEY` | One LLM key required* | Groq. |
+| `OPENROUTER_API_KEY` | One LLM key required* | OpenRouter. |
 
-<p align="center">
-    <img src="docs/audio.png" width="650" style="border-radius: 10px;" alt="Device selection" />
-</p>
+\* At least **one** LLM provider is required for summaries and deep analysis. Local **Ollama** needs no key — configure it from the app's settings instead.
 
-### ⚡ GPU Acceleration
+## Architecture
 
-Built-in support for hardware acceleration across platforms:
+A single desktop application (Tauri) pairs a Rust core for audio + local transcription with a Next.js UI. A separate FastAPI service provides persistence (SQLite), diarization, structured analysis, and LLM features.
 
-- **macOS**: Apple Silicon (Metal) + CoreML
-- **Windows/Linux**: NVIDIA (CUDA), AMD/Intel (Vulkan)
+Full breakdown — including the dual audio path (recording vs. VAD-filtered transcription) and the audio device module layout — is in [`docs/architecture.md`](docs/architecture.md) and [`CLAUDE.md`](CLAUDE.md).
 
-Automatically enabled at build time - no configuration needed.
+## Project Layout
 
-## System Architecture
+```
+.
+├── frontend/          # Tauri desktop app
+│   ├── src/           #   Next.js + React + TypeScript UI
+│   └── src-tauri/     #   Rust core: audio pipeline, whisper engine, IPC
+├── backend/           # FastAPI server
+│   ├── app/           #   API, DB, diarization, deep-analysis pipeline
+│   └── whisper.cpp/   #   local STT engine (git submodule)
+├── llama-helper/      # Rust sidecar for local LLM inference
+├── scripts/           # dev helpers (env setup, update manifests)
+├── docs/              # build, architecture, GPU guides
+└── Makefile           # `make setup` / `make dev` dev workflow
+```
 
-Meetily is a single, self-contained application built with [Tauri](https://tauri.app/). It uses a Rust-based backend to handle all the core logic, and a Next.js frontend for the user interface.
+## Development
 
-For more details, see the [Architecture documentation](docs/architecture.md).
+- Build the whole stack with `make dev`, or run components individually (`make dev-backend`, `make dev-frontend`, `make dev-whisper`).
+- Component docs: [`frontend/README.md`](frontend/README.md), [`backend/README.md`](backend/README.md), [`backend/API_DOCUMENTATION.md`](backend/API_DOCUMENTATION.md).
+- Contribution guidelines: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Engineering notes and conventions for AI-assisted work: [`CLAUDE.md`](CLAUDE.md).
 
-## For Developers
+## Privacy
 
-If you want to contribute to Meetily or build it from source, you'll need to have Rust and Node.js installed. For detailed build instructions, please see the [Building from Source guide](docs/BUILDING.md).
+- Audio capture and **transcription are fully local** (whisper.cpp on your hardware).
+- **Recordings and transcripts** are stored locally (SQLite + local files).
+- **Diarization** can be fully local (Reverb / pyannote). The AssemblyAI engine is cloud-based and only used if you opt in with a key.
+- **LLM analysis** uses whichever provider you configure. Use **Ollama** to keep everything on-device; cloud LLM keys send transcript content to that provider only when you trigger analysis.
 
-## Meetily Pro
+See [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) for details.
 
-<p align="center">
-    <img src="docs/pv2.1.png" width="650" style="border-radius: 10px;" alt="Upcoming version" />
-</p>
+## Built on / Attribution
 
-**Meetily PRO** is a professional-grade solution with enhanced accuracy and advanced features for serious users and teams. Built on a different codebase with superior transcription models and enterprise-ready capabilities.
+Brainstorm Boost is a fork of **[Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)** by **Zackriya Solutions**, used under the MIT License. The original copyright is retained in [`LICENSE.md`](LICENSE.md). This project is independent and not affiliated with or endorsed by Zackriya Solutions.
 
-### Key Advantages Over Community Edition:
+It also builds on excellent open-source work:
 
-- **Enhanced Accuracy**: Superior transcription models for professional-grade accuracy
-- **Custom Summary Templates**: Tailor summaries to your specific workflow and needs
-- **Advanced Export Options**: PDF, DOCX, and Markdown exports with formatting
-- **Auto-detect and Join Meetings**: Automatic meeting detection and joining
-- **Speaker Identification**: Distinguish between speakers automatically *(Coming Soon)*
-- **Chat with Meetings**: AI-powered meeting insights and queries *(Coming Soon)*
-- **Calendar Integration**: Seamless integration with your calendar *(Coming Soon)*
-- **Self-Hosted Deployment**: Deploy on your own infrastructure for teams
-- **GDPR Compliance Built-In**: Privacy by design architecture with complete audit trails
-- **Priority Support**: Dedicated support for PRO users
-
-### Who is PRO for?
-
-- **Professionals** who need the highest accuracy for critical meetings
-- **Teams and organizations** (2-100 users) requiring self-hosted deployment
-- **Power users** who need advanced export formats and custom workflows
-- **Compliance-focused organizations** requiring GDPR readiness
-
-> **Note:** Meetily Community Edition remains **free & open source forever** with local transcription, AI summaries, and core features. PRO is a separate professional solution for users who need enhanced accuracy and advanced capabilities.
-
-For organizations needing 100+ users or managed compliance solutions, explore [Meetily Enterprise](https://meetily.ai/enterprise/).
-
-**Learn more about pricing and features:** [https://meetily.ai/pro/](https://meetily.ai/pro/)
-
-## Contributing
-
-We welcome contributions from the community! If you have any questions or suggestions, please open an issue or submit a pull request. Please follow the established project structure and guidelines. For more details, refer to the [CONTRIBUTING.md](CONTRIBUTING.md) file.
-
-Thanks for all the contributions. Our community is what makes this project possible.
+- [`whisper.cpp`](https://github.com/ggerganov/whisper.cpp) — local speech-to-text.
+- [Screenpipe](https://github.com/mediar-ai/screenpipe) — audio capture techniques.
+- [`transcribe-rs`](https://crates.io/crates/transcribe-rs) — transcription utilities.
+- **Parakeet** by NVIDIA, with the [ONNX conversion by istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
+- [pyannote.audio](https://github.com/pyannote/pyannote-audio), Reverb, and [AssemblyAI](https://www.assemblyai.com/) for diarization.
+- [BlockNote](https://www.blocknotejs.org/) for the rich-text editor.
 
 ## License
 
-MIT License - Feel free to use this project for your own purposes.
-
-## Acknowledgments
-
-- We borrowed some code from [Whisper.cpp](https://github.com/ggerganov/whisper.cpp).
-- We borrowed some code from [Screenpipe](https://github.com/mediar-ai/screenpipe).
-- We borrowed some code from [transcribe-rs](https://crates.io/crates/transcribe-rs).
-- Thanks to **NVIDIA** for developing the **Parakeet** model.
-- Thanks to [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) for providing the **ONNX conversion** of the Parakeet model.
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=Zackriya-Solutions/meeting-minutes&type=Date)](https://star-history.com/#Zackriya-Solutions/meeting-minutes&Date)
+[MIT](LICENSE.md). Free to use, modify, and distribute, subject to the terms of the license.

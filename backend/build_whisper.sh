@@ -258,7 +258,13 @@ fi
 
 log_section "Environment Setup"
 log_info "Setting up environment variables..."
-cd ../.. && cp backend/temp.env backend/.env || handle_error "Failed to copy environment variables"
+cd ../..
+if [ -f backend/.env ]; then
+    log_info "backend/.env already exists — leaving it untouched."
+else
+    cp backend/.env.example backend/.env || handle_error "Failed to create backend/.env from template"
+    log_info "Created backend/.env from .env.example."
+fi
 
 log_info "If you want to use Models hosted on Anthropic, OpenAi or GROQ, add the API keys to the .env file."
 

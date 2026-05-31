@@ -79,3 +79,9 @@ target/
 frontend/src-tauri/binaries/
 Cargo.lock
 backend/whisper.cpp/
+
+# Local agent / tooling state (worktrees, session data) — never publish
+.claude/
+
+# Local vector-store data (RAG index)
+backend/app/chroma_db/

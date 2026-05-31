@@ -15,7 +15,10 @@ PYTHON_BIN      := $(shell command -v python3.12 || command -v python3.11 || com
 WHISPER_MODEL   ?= small
 WHISPER_PORT    ?= 8178
 BACKEND_PORT    ?= 5167
-SOURCE_MODELS   := /Users/bibas/Work/DS4D/brainstorm-boost/models
+# Optional: local directory holding the pre-trained SetFit `utterance_classifier`
+# used by Deep Analysis. If set and present, `make models` copies it into the
+# backend. Override with: make models SOURCE_MODELS=/path/to/models
+SOURCE_MODELS   ?=
 
 GREEN := \033[0;32m
 BLUE  := \033[0;34m
@@ -106,16 +109,16 @@ deps: venv
 	@$(PIP) install --quiet -r $(BACKEND_DIR)/requirements.txt
 
 models:
-	@if [ ! -d "$(BACKEND_DIR)/app/models/utterance_classifier" ]; then \
-	  if [ -d "$(SOURCE_MODELS)/utterance_classifier" ]; then \
-	    printf "$(BLUE)copying SetFit classifier from $(SOURCE_MODELS)$(NC)\n"; \
-	    mkdir -p $(BACKEND_DIR)/app/models; \
-	    cp -R $(SOURCE_MODELS)/utterance_classifier $(BACKEND_DIR)/app/models/; \
-	  else \
-	    printf "$(YELL)⚠ SetFit model not found at $(SOURCE_MODELS). Deep Analysis will fail until it exists at $(BACKEND_DIR)/app/models/utterance_classifier/$(NC)\n"; \
-	  fi \
-	else \
+	@if [ -d "$(BACKEND_DIR)/app/models/utterance_classifier" ]; then \
 	  printf "$(GREEN)✓ SetFit model present$(NC)\n"; \
+	elif [ -n "$(SOURCE_MODELS)" ] && [ -d "$(SOURCE_MODELS)/utterance_classifier" ]; then \
+	  printf "$(BLUE)copying SetFit classifier from $(SOURCE_MODELS)$(NC)\n"; \
+	  mkdir -p $(BACKEND_DIR)/app/models; \
+	  cp -R $(SOURCE_MODELS)/utterance_classifier $(BACKEND_DIR)/app/models/; \
+	else \
+	  printf "$(YELL)⚠ SetFit utterance_classifier not found. Deep Analysis stays disabled until$(NC)\n"; \
+	  printf "$(YELL)  it exists at $(BACKEND_DIR)/app/models/utterance_classifier/.$(NC)\n"; \
+	  printf "$(YELL)  If you have it elsewhere: make models SOURCE_MODELS=/path/to/models$(NC)\n"; \
 	fi
 
 pnpm:

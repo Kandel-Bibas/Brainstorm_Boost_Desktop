@@ -248,9 +248,9 @@ echo === Environment Setup ===
 echo.
 
 echo Setting up environment variables...
-if exist "temp.env" (
+if exist ".env.example" (
     if not exist ".env" (
-        copy temp.env .env
+        copy .env.example .env
         echo Environment variables copied
     else (
         echo .env already exists. Skipping copy...

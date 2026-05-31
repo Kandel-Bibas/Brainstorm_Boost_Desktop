@@ -1,41 +1,54 @@
 # System Architecture
 
-Meetily is a self-contained desktop application built with [Tauri](https://tauri.app/). It combines a Rust-based backend with a Next.js frontend into a single, efficient, and cross-platform application.
+Brainstorm Boost has two components:
+
+1. **Desktop app** — a [Tauri](https://tauri.app/) application combining a Rust core (audio capture + local Whisper transcription) with a Next.js UI. This part is self-contained for recording and transcription.
+2. **Backend** — a FastAPI service providing persistence (SQLite), speaker diarization, structured deep analysis, summaries, and RAG chat.
+
+The app can record and transcribe on its own; meeting persistence, diarization, and analysis features require the backend running.
 
 ## High-Level Architecture Diagram
 
 ```mermaid
 graph TD
-    subgraph User Interface
-        A[Next.js Frontend]
+    subgraph Desktop App (Tauri)
+        A[Next.js UI<br/>transcript · editor · panels]
+        B[Tauri Core / IPC]
+        C[Audio Engine<br/>mic + system capture, mixing, VAD]
+        D[Whisper Engine<br/>local STT, GPU-accelerated]
+        A -- Tauri commands --> B
+        B -- manages --> C
+        C -- speech segments --> D
+        D -- transcript events --> A
     end
 
-    subgraph "Core Logic (Rust)"
-        B[Tauri Core]
-        C[Audio Engine]
-        D[Transcription Engine]
-        E[Database]
-        F[Summary Engine]
+    subgraph Backend (FastAPI)
+        E[SQLite<br/>meetings · transcripts · words]
+        F[Diarization<br/>Reverb / pyannote / AssemblyAI]
+        G[Deep Analysis<br/>SetFit + GLiNER + LLM]
+        H[Summaries & RAG chat<br/>Ollama / Gemini / Claude / OpenAI / …]
     end
 
-    A -- Tauri Commands --> B
-    B -- Manages --> C
-    B -- Manages --> D
-    B -- Manages --> E
-    B -- Manages --> F
+    A -- HTTP / WebSocket --> E
+    A -- HTTP --> F
+    A -- HTTP --> G
+    A -- HTTP --> H
 ```
 
 ## Component Details
 
-### Frontend (Next.js)
+### Desktop App (Tauri)
 
-*   Provides the user interface for managing meetings, displaying transcriptions, and configuring the application.
-*   Communicates with the Rust core through Tauri's command system.
+- **Next.js UI** — manage meetings, view the live transcript, edit summaries (BlockNote), and explore the Deep Analysis panel. Communicates with the Rust core via Tauri commands and listens for events (e.g. `transcript-update`).
+- **Tauri Core** — owns the window, events, and the command surface exposed to the frontend.
+- **Audio Engine** — captures microphone and system audio, mixes them (RMS-based ducking, clipping prevention) for recording, and applies Voice Activity Detection to send only speech to the transcription path. See the audio-module layout in [`../CLAUDE.md`](../CLAUDE.md).
+- **Whisper Engine** — local speech-to-text via `whisper.cpp`, GPU-accelerated where available (Metal/CoreML on Apple Silicon, CUDA/Vulkan elsewhere). See [`GPU_ACCELERATION.md`](GPU_ACCELERATION.md).
 
-### Backend (Rust Core)
+### Backend (FastAPI)
 
-*   **Tauri Core:** The heart of the application, responsible for managing the window, handling events, and exposing the Rust core to the frontend.
-*   **Audio Engine:** Captures audio from the microphone and system, processes it, and prepares it for transcription.
-*   **Transcription Engine:** Uses local speech-to-text models (Whisper or Parakeet) to transcribe the captured audio. It can be accelerated with a GPU.
-*   **Database:** A local SQLite database that stores meeting metadata, transcripts, and summaries.
-*   **Summary Engine:** Generates meeting summaries using various Large Language Models (LLMs), including local models via Ollama.
+- **Database** — local SQLite storing meeting metadata, transcripts, and (when WhisperX alignment is present) word-level timestamps for precise citation navigation.
+- **Diarization** — a pluggable factory selects an engine and falls back automatically: Reverb (no token) → pyannote (`HF_TOKEN`) → AssemblyAI (`ASSEMBLYAI_API_KEY`).
+- **Deep Analysis** — a hybrid pipeline (local SetFit classifier + GLiNER extraction + an LLM) that produces decisions, action items, and open risks, each tied to a source quote.
+- **Summaries & RAG chat** — generated via the configured LLM provider (local Ollama, or a cloud provider key).
+
+For the audio pipeline internals and the dual recording/transcription paths, see [`../CLAUDE.md`](../CLAUDE.md).

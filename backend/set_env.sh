@@ -2,9 +2,9 @@
 
 # This script sets up environment variables for API keys
 
-# Copy template environment file
+# Copy template environment file (only if .env doesn't already exist)
 echo "Setting up environment variables..."
-cp temp.env .env
+[ -f .env ] || cp .env.example .env
 
 # Function to update API key in .env file
 update_api_key() {

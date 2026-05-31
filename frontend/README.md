@@ -1,182 +1,116 @@
-# Meetily - Frontend
+# Brainstorm Boost — Frontend (Desktop App)
 
-A modern desktop application for recording, transcribing, and analyzing meetings with AI assistance. Built with Next.js and Tauri for a native desktop experience.
+The Tauri desktop application: a Next.js + React + TypeScript UI on top of a Rust core that handles audio capture, the local Whisper engine, and native OS integration.
+
+> Most contributors should use the repo-root `make dev`, which starts the whisper server, the FastAPI backend, and this app together. The commands below are for working on the frontend in isolation.
 
 ## Features
 
-- Real-time audio recording from both microphone and system audio
-- Live transcription using Whisper ASR (locally running)
-- Native desktop integration using Tauri
-- Speaker diarization support
-- Rich text editor for note-taking
-- Privacy-focused: All processing happens locally
+- Real-time recording from microphone **and** system audio, mixed with RMS-based ducking.
+- Live local transcription via the bundled Whisper server.
+- Speaker diarization, summary templates, Deep Analysis panel, and a BlockNote rich-text editor.
+- Native desktop integration (Tauri 2): file system, notifications, audio devices.
+- Privacy-focused — transcription happens locally.
 
 ## Prerequisites
 
-### For macOS:
-- Node.js (v18 or later)
-- Rust (latest stable)
-- pnpm (v8 or later)
-- [Xcode Command Line Tools](https://developer.apple.com/download/all/?q=xcode)
+**macOS**
+- Node.js v18+ and pnpm v8+ (`brew install node && npm install -g pnpm`)
+- Rust (latest stable) — [rustup.rs](https://rustup.rs)
+- **Full Xcode** (not just Command Line Tools) — required to build ScreenCaptureKit for system-audio capture.
 
-### For Windows:
-- Node.js (v18 or later)
+**Windows**
+- Node.js v18+ and pnpm v8+
 - Rust (latest stable)
-- pnpm (v8 or later)
-- Visual Studio Build Tools with C++ development tools
+- Visual Studio Build Tools with the C++ workload
 - Windows 10 or later
 
+**Linux** — see [`../docs/building_in_linux.md`](../docs/building_in_linux.md).
 
 ## Project Structure
 
 ```
-/frontend
-├── src/                   # Next.js frontend code
-├── src-tauri/             # Rust backend for Tauri
-├── whisper-server-package/ # Local transcription server
-│   ├── models/            # Whisper models
-│   ├── whisper-server     # Pre-built server binary
-│   └── run-server.sh      # Script to start the server
-├── public/                # Static assets
-└── package.json           # Project dependencies
+frontend/
+├── src/             # Next.js frontend (React + TypeScript)
+├── src-tauri/       # Rust core: audio pipeline, whisper engine, Tauri commands
+├── public/          # Static assets
+├── templates/       # Summary templates
+└── package.json     # Dependencies and scripts
 ```
 
-## Installation
+## Setup
 
-### For macOS:
-
-1. Install prerequisites:
-   ```bash
-   # Install Homebrew if not already installed
-   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-   
-   # Install Node.js
-   brew install node
-   
-   # Install Rust
-   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-   
-   # Install pnpm
-   npm install -g pnpm
-   
-   # Install Xcode Command Line Tools
-   xcode-select --install
-   ```
-
-2. Clone the repository and navigate to the frontend directory:
-   ```bash
-   git clone https://github.com/Zackriya-Solutions/meeting-minutes
-   cd meeting-minutes/frontend
-   ```
-  
-
-3. Install dependencies:
-   ```bash
-   pnpm install
-   ```
-
-### For Windows:
-
-1. Install prerequisites:
-   - Install [Node.js](https://nodejs.org/) (v18 or later)
-   - Install [Rust](https://www.rust-lang.org/tools/install)
-   - Install pnpm: `npm install -g pnpm`
-   - Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with C++ development tools
-
-2. Clone the repository and navigate to the frontend directory:
-   ```cmd
-   git clone https://github.com/Zackriya-Solutions/meeting-minutes
-   cd meeting-minutes/frontend
-   ```
-
-3. Install dependencies:
-   ```cmd
-   pnpm install
-   ```
-
-## Running the App
-
-### For macOS:
-
-Use the provided script to run the app in development mode:
 ```bash
-./clean_run.sh
+git clone https://github.com/Kandel-Bibas/Brainstorm_Boost_Desktop.git
+cd Brainstorm_Boost_Desktop/frontend
+pnpm install
 ```
 
-To build a production version:
+## Running
+
 ```bash
-./clean_build.sh
+# Next.js dev server only (UI, no native shell) — port 3118
+pnpm run dev
+
+# Full Tauri development build (auto-detects GPU backend)
+pnpm run tauri:dev
 ```
 
-You can specify the log level (info, debug, trace):
+GPU-specific dev builds (when testing acceleration):
+
 ```bash
-./clean_run.sh debug
+pnpm run tauri:dev:metal     # macOS Metal
+pnpm run tauri:dev:cuda      # NVIDIA CUDA
+pnpm run tauri:dev:vulkan    # AMD / Intel Vulkan
+pnpm run tauri:dev:cpu       # CPU-only
 ```
 
-### For Windows:
+macOS convenience scripts (clean build + logging):
 
-Use the provided script to run the app in development mode:
+```bash
+./clean_run.sh            # clean build & run, info logging
+./clean_run.sh debug      # debug logging
+./clean_build.sh          # production build
+```
+
+Windows:
+
 ```cmd
-clean_run_windows.bat
+clean_run_windows.bat     :: clean build & run
+clean_build_windows.bat   :: production build
 ```
 
-To build a production version:
-```cmd
-clean_build_windows.bat
-```
+GPU-aware build scripts: `build-gpu.sh` / `build-gpu.bat` (auto-detect the GPU backend at build time).
 
 ## Whisper Transcription Server
 
-The application includes a pre-built Whisper server for real-time speech recognition:
+The app talks to a local Whisper server (built from `backend/whisper.cpp`). In the full `make dev` workflow it is started for you. To run it manually:
 
-- Located in `whisper-server-package/`
-- Supports speaker diarization
-- Runs locally for privacy
-- Uses Metal acceleration on macOS
-
-To run the Whisper server manually:
 ```bash
-cd whisper-server-package
-./run-server.sh
+cd ../backend/whisper-server-package
+./run-server.sh --model models/ggml-small.bin --host 0.0.0.0 --port 8178 --language en
 ```
 
-The server will be available at http://localhost:8178
+It serves at http://localhost:8178.
 
-## Development
+## Rust ↔ Frontend Communication
 
-### Frontend (Next.js)
-- The frontend is built with Next.js and Tailwind CSS
-- Source code is in the `src/` directory
-- To run only the frontend: `pnpm run dev`
+- **Commands** (frontend → Rust): `invoke('start_recording', { ... })`.
+- **Events** (Rust → frontend): `listen('transcript-update', cb)`.
 
-### Backend (Tauri)
-- The Rust backend is in the `src-tauri/` directory
-- Handles audio capture, file system access, and native integrations
-- To run only the Tauri development server: `pnpm run tauri dev`
+New Tauri commands are registered in [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs). See the repo-root [`CLAUDE.md`](../CLAUDE.md) for the audio-module layout and command/event patterns.
 
 ## Troubleshooting
 
-### Common Issues on macOS
-- If you encounter permission issues with scripts, make them executable:
-  ```bash
-  chmod +x clean_run.sh clean_build.sh whisper-server-package/run-server.sh
-  ```
-- For microphone access issues, ensure the app has microphone permissions in System Preferences
-- If the Whisper server fails to start, check if port 8178 is already in use
+**macOS**
+- Make scripts executable if needed: `chmod +x clean_run.sh clean_build.sh`.
+- Grant **microphone** and **screen-recording** permissions (System Settings → Privacy & Security). Screen recording is required for system-audio capture.
+- If the Whisper server won't start, check that port 8178 is free.
 
-### Common Issues on Windows
-- If you encounter build errors, ensure Visual Studio Build Tools are properly installed
-- For audio capture issues, check Windows privacy settings for microphone access
-- If the app fails to start, try running Command Prompt as administrator
-
-## Contributing
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+**Windows**
+- Build errors usually mean Visual Studio Build Tools (C++ workload) are missing or incomplete.
+- For audio-capture issues, check Windows microphone privacy settings.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+[MIT](../LICENSE.md). See the root README for full attribution.
